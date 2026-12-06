@@ -4,7 +4,8 @@ import { createWalletClient, createPublicClient, http, parseUnits } from "viem";
 import { arcTestnet } from "viem/chains";
 const BASE = process.env.BASE || "https://vellum.nsol-studio.workers.dev";
 const s = await Bun.file(".secrets.json").json();
-const acct = privateKeyToAccount(s.evmKey);
+const acct = privateKeyToAccount(process.env.SIGNER === "2" ? s.evmKey2 : s.evmKey);
+const payer = privateKeyToAccount(s.evmKey);
 const j = async (p: string, o: any = {}) => { const r = await fetch(BASE + p, { method: o.method || "GET", headers: { "content-type": "application/json", ...(o.token ? { authorization: "Bearer " + o.token } : {}) }, body: o.body ? JSON.stringify(o.body) : undefined }); const d = await r.json(); if (!r.ok) throw new Error(p + " " + r.status + " " + JSON.stringify(d)); return d; };
 const { message } = await j("/api/auth/nonce", { method: "POST", body: { address: acct.address } });
 const signature = await acct.signMessage({ message });
@@ -25,12 +26,21 @@ if (cmd === "pay") {
   const code = process.argv[3];
   const inv = await j(`/api/invoices/${code}?sync=0`);
   const cfg = await j("/api/config");
-  const wc = createWalletClient({ account: acct, chain: arcTestnet, transport: http() });
+  const wc = createWalletClient({ account: payer, chain: arcTestnet, transport: http() });
   const pc = createPublicClient({ chain: arcTestnet, transport: http() });
   const amount = process.argv[4] || (Number(inv.total) - Number(inv.paid)).toFixed(6);
   const hash = await wc.writeContract({ address: cfg.contract, abi: [{ type: "function", name: "pay", stateMutability: "payable", inputs: [{ name: "invoiceId", type: "bytes32" }, { name: "payee", type: "address" }, { name: "walrusBlobId", type: "string" }], outputs: [] }], functionName: "pay", args: [inv.invoiceId, inv.payee, inv.revisions[0].blob.blobId], value: parseUnits(amount, 18) });
   console.log("TX", hash);
   await pc.waitForTransactionReceipt({ hash });
+  if (process.env.NOSETTLE) { console.log("NOT SETTLED (left for log scan)"); process.exit(0); }
   const r = await j(`/api/invoices/${code}/settle`, { method: "POST", body: { txHash: hash } });
   console.log("SETTLED", r.status, r.paid, r.revisions.map((x: any) => x.kind + ":" + x.blob.blobId));
+}
+if (cmd === "void") {
+  const r = await j(`/api/invoices/${process.argv[3]}/void`, { method: "POST", token: sess.token, body: { reason: process.argv[4] || "Issued in error" } });
+  console.log("VOIDED", r.status, r.revisions.map((x: any) => x.kind));
+}
+if (cmd === "profile") {
+  await j("/api/me", { method: "PUT", token: sess.token, body: JSON.parse(process.argv[3]) });
+  console.log("PROFILE SET");
 }

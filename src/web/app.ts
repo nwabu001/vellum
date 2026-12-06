@@ -137,7 +137,7 @@ async function landing() {
       <p class="lede">Vellum issues invoices and payment links that clients settle in one transaction on Arc. Every invoice, receipt and change is written to Walrus through Morse, so both sides can prove what was billed and what was paid, long after the fact.</p>
       <div class="cta">
         <a class="btn lg" href="/app/new" data-link>Create an invoice ${icon.arrow(17)}</a>
-        <a class="btn lg ghost" href="/verify" data-link>Verify a document</a>
+        <a class="btn lg ghost" href="/i/VLM-1AQW-E186" data-link>See a paid example</a>
       </div>
       <div class="trust">
         <span>${icon.bolt(16)}Settles in under a second</span>

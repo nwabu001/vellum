@@ -554,7 +554,7 @@ export default {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) {
       if (req.method === "OPTIONS") return new Response(null, { status: 204 });
-      const stub = env.LEDGER.get(env.LEDGER.idFromName("ledger-v1"));
+      const stub = env.LEDGER.get(env.LEDGER.idFromName("ledger-v3"));
       return stub.fetch(req);
     }
     return env.ASSETS.fetch(req);

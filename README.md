@@ -90,8 +90,8 @@ flowchart LR
 | | |
 |---|---|
 | App | https://vellum.nsol-studio.workers.dev |
-| VellumSettlement (Arc testnet, chain 5042002) | see `wrangler.toml` → `SETTLEMENT_CONTRACT` |
-| Morse publication (Sui testnet) | see `wrangler.toml` → `MORSE_PUBLICATION_ID` |
+| VellumSettlement (Arc testnet, chain 5042002) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.testnet.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
+| Morse publication "Vellum Ledger" (Sui testnet) | [`0xf49bfa3d…bcb1cd`](https://suiscan.xyz/testnet/object/0xf49bfa3dd1ed701281ff222d108501b34e48ee0f49d8025b990105dcfcbcb1cd), collection `invoices` |
 | Walrus aggregator | https://aggregator.walrus-testnet.walrus.space |
 
 ## Repository

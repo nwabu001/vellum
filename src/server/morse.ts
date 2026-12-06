@@ -66,7 +66,7 @@ export async function uploadBlob(owner: string, bytes: Uint8Array, shuffle = tru
       const w = HttpPublisherWriteAdapter.fromConfig({ publisherUrl, ownerAddress: owner as any });
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 25000);
-      const r: any = await w.uploadBlob(bytes, { epochs: STORAGE_EPOCHS, deletable: false, signal: ctrl.signal } as any);
+      const r: any = await w.uploadBlob(bytes, { epochs: STORAGE_EPOCHS, deletable: true, signal: ctrl.signal } as any);
       clearTimeout(t);
       return { blobId: String(r.blobId), blobObjectId: String(r.blobObjectId), publisher: publisherUrl, size: bytes.length };
     } catch (e) {

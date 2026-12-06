@@ -17,7 +17,6 @@ export function paper(doc: any, o: PaperOpts = {}) {
   return `
   <div class="paper${o.printable ? " printable" : ""}">
     <div class="doc${o.compact ? " compact" : ""}">
-      ${stamp}
       <div class="doc-head">
         <div class="doc-issuer">
           <b>${esc(doc.issuer?.name || "Your business")}</b>
@@ -40,13 +39,13 @@ export function paper(doc: any, o: PaperOpts = {}) {
           ${(doc.items || []).map((it: any) => `<tr><td>${esc(it.description || "—")}</td><td class="r">${esc(it.quantity || "1")}</td><td class="r">${money(it.unitPrice || 0)}</td><td class="r">${money(it.amount || 0)}</td></tr>`).join("")}
         </tbody>
       </table>
-      <div class="totals">
+      <div class="totals-row"><div class="stamp-slot">${stamp}</div><div class="totals">
         ${hasDisc || hasTax ? `<div><span>Subtotal</span><span>${money(doc.subtotal)}</span></div>` : ""}
         ${hasDisc ? `<div><span>Discount (${esc(Number(doc.discountPct))}%)</span><span>−${money(doc.discount)}</span></div>` : ""}
         ${hasTax ? `<div><span>Tax (${esc(Number(doc.taxPct))}%)</span><span>${money(doc.tax)}</span></div>` : ""}
         <div class="grand"><span>Total due</span><b>${usdc(doc.total || "0")}</b></div>
         <div style="justify-content:flex-end;font-size:.86em">USDC on Arc</div>
-      </div>
+      </div></div>
       ${doc.notes || doc.terms ? `<div class="doc-notes">${doc.notes ? `<div><label>Notes</label><p>${esc(doc.notes)}</p></div>` : "<div></div>"}${doc.terms ? `<div><label>Terms</label><p>${esc(doc.terms)}</p></div>` : ""}</div>` : ""}
       <div class="doc-foot">
         <span>Pay to ${esc(shortId(doc.settlement?.payee || doc.issuer?.wallet || ""))} · Arc Testnet</span>
