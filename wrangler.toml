@@ -1,0 +1,27 @@
+name = "vellum"
+main = "src/server/worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[durable_objects.bindings]]
+name = "LEDGER"
+class_name = "Ledger"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Ledger"]
+
+[vars]
+SUI_ADDRESS = "0xe1eaec1d594811b8301ebe74f080f4e3f7cf176f96a2bbad27c8aec1d9ddc9db"
+SETTLEMENT_CONTRACT = "0x0000000000000000000000000000000000000000"
+MORSE_PUBLICATION_ID = ""
+MORSE_PUBLISHER_CAP_ID = ""
+
+[observability]
+enabled = true

@@ -1,0 +1,136 @@
+<p align="center"><img src="public/logo.svg" width="72" height="72" alt="Vellum"></p>
+
+<h1 align="center">Vellum</h1>
+<p align="center"><b>Get paid in USDC. Keep the paper trail for good.</b><br>
+Invoices and payment links settled in one transaction on <b>Arc</b>, with every invoice, receipt and void stored on <b>Walrus</b> through <b>Morse</b>.</p>
+
+<p align="center"><a href="https://vellum.nsol-studio.workers.dev">Live app</a> · <a href="https://vellum.nsol-studio.workers.dev/verify">Verifier</a> · Built for the Arc + Walrus Challenge</p>
+
+![Vellum](public/og.png)
+
+---
+
+## Why
+
+Freelancers, studios and small businesses that bill in stablecoins still run their paperwork on PDFs and screenshots. A client pays, the invoice lives in someone's inbox, and months later nobody can prove which document a payment was for, or that the invoice wasn't changed afterwards.
+
+Vellum connects the two halves:
+
+* **The money** moves on **Arc**, where USDC is the native currency. Paying an invoice is one transaction: no token approval, sub-second finality, and the funds go straight to the issuer.
+* **The paperwork** lives on **Walrus**, recorded in a **Morse** publication on Sui. Each invoice is an entry, and its receipts and voids are append-only revisions of that entry. Nothing is overwritten.
+
+Each side references the other. The Arc payment event carries the Walrus blob ID of the invoice it pays. The Walrus receipt carries the Arc transaction hash that paid it.
+
+## What it does
+
+| | |
+|---|---|
+| **Invoices** | Parties, line items, quantities, discount, tax, due date, notes and terms. Totals are computed server-side in integer micro-USDC. |
+| **Payment links** | One-off or **reusable** links (products, tickets, deposits, donations). Each payment gets its own receipt revision. |
+| **One-transaction settlement** | `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` takes native USDC and forwards it to the payee in the same call. |
+| **Partial payments** | Balance tracking. The invoice closes automatically when it is paid in full. |
+| **Receipts on Walrus** | Every confirmed payment produces a receipt JSON. It is uploaded to Walrus and appended as a Morse revision. |
+| **Voids that don't erase** | Voiding appends a void notice, and the original stays on record. |
+| **Independent verifier** | `/verify/<code>` re-reads the Morse entry from Sui, downloads every revision from Walrus, checks its SHA-256 and blob object against Morse, and re-checks every payment on Arc. |
+| **Payment detection without the client** | If a payer closes the tab, the server finds the payment by scanning `InvoicePaid` logs on Arc (chunked under Arc's 10k-block log range). |
+| **Wallet sign-in** | EIP-4361-style message signing, EIP-6963 multi-wallet discovery, automatic Arc Testnet network add/switch. |
+| **Dashboard** | Outstanding and collected totals, filters, search, CSV export, share links with QR code and email. |
+| **Print / PDF** | Print styles render a clean A4 document. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[Vellum SPA]
+    W[EVM wallet]
+  end
+  subgraph Cloudflare
+    API[Worker API]
+    DO[(Ledger Durable Object<br/>SQLite index + serialized Sui writer)]
+  end
+  subgraph Walrus testnet
+    PUB[Publishers]
+    AGG[Aggregator]
+  end
+  subgraph Sui testnet
+    MORSE[Morse publication<br/>collection: invoices]
+  end
+  subgraph Arc testnet
+    SET[VellumSettlement]
+  end
+
+  UI -- create / settle / verify --> API --> DO
+  DO -- invoice / receipt / void JSON --> PUB
+  DO -- addEntry / publishDirect (Morse SDK) --> MORSE
+  W -- pay(invoiceId, payee, blobId) + USDC --> SET
+  SET -- forwards USDC --> Payee((Issuer wallet))
+  DO -- getTransactionReceipt / getLogs --> SET
+  DO -- verify bytes --> AGG
+```
+
+### Lifecycle of an invoice
+
+1. **Issue.** The issuer signs in with their wallet and submits the form. The Worker validates it, computes totals, builds a `vellum.invoice/1` JSON document and uploads it to Walrus through a publisher, with failover across operators. It records the blob ID and SHA-256.
+2. **Anchor.** A Durable Object alarm calls Morse's `addEntry` with Vellum's storage signer. This creates entry `#n` named after the invoice code (`VLM-XXXX-XXXX`) in the `invoices` collection, at revision 0. Sui writes are serialized through the DO to avoid gas-coin conflicts, and retried with backoff.
+3. **Pay.** The client opens `/i/<code>`, connects any EVM wallet, and sends one transaction to `VellumSettlement.pay` with the amount as native USDC. The contract forwards the funds to the payee and emits `InvoicePaid(invoiceId, payer, payee, amount, walrusBlobId)`.
+4. **Confirm.** The Worker reads the receipt from Arc and accepts only `InvoicePaid` logs from the settlement contract whose `invoiceId` and `payee` match. It updates the balance, uploads a `vellum.receipt/1` document to Walrus and appends it to the Morse entry with `publishDirect`.
+5. **Verify.** Anyone can open `/verify/<code>`. The checks run against Sui, Walrus and Arc directly.
+
+### Data formats
+
+* `vellum.invoice/1`: issuer, client, items, totals, settlement (`chainId`, contract, payee), storage (Morse publication and collection).
+* `vellum.receipt/1`: invoice code, ID, blob ID and hash, payments (tx hash, payer, amount, block, timestamp, explorer link), status.
+* `vellum.void/1`: invoice reference, reason, voider, timestamp.
+
+`invoiceId = keccak256(code)`. Amounts are USDC with 6 decimals in documents and 18 decimals on Arc's native layer.
+
+## Deployed
+
+| | |
+|---|---|
+| App | https://vellum.nsol-studio.workers.dev |
+| VellumSettlement (Arc testnet, chain 5042002) | see `wrangler.toml` → `SETTLEMENT_CONTRACT` |
+| Morse publication (Sui testnet) | see `wrangler.toml` → `MORSE_PUBLICATION_ID` |
+| Walrus aggregator | https://aggregator.walrus-testnet.walrus.space |
+
+## Repository
+
+```
+contracts/            Foundry project: VellumSettlement.sol + tests
+src/server/worker.ts  Worker entry + Ledger Durable Object (API, index, anchoring queue, verifier)
+src/server/morse.ts   Morse SDK + Walrus publisher integration
+src/server/arc.ts     Arc RPC: receipts, chunked log scans, event decoding
+src/web/              Front end (TypeScript, no framework): router, wallet, documents, pages
+public/               HTML shell, styles, logo, social image
+scripts/              build, contract deploy, Morse setup, end-to-end test
+```
+
+## Run it yourself
+
+Requirements: Bun ≥ 1.2, Foundry, Wrangler 4, a Sui testnet key with SUI, and an EVM key with Arc testnet USDC from [faucet.circle.com](https://faucet.circle.com).
+
+```bash
+bun install
+bun scripts/genkeys.ts > .secrets.json        # Sui storage signer + EVM deployer
+cd contracts && forge test && cd ..           # contract tests
+bash scripts/deploy-contract.sh               # deploy VellumSettlement to Arc testnet
+bun scripts/setup-morse.ts                    # create Morse publication + "invoices" collection
+# put the contract and Morse IDs in wrangler.toml [vars], then:
+wrangler secret put SUI_PRIVATE_KEY
+wrangler secret put SESSION_SECRET
+bash scripts/build.sh && wrangler deploy
+bun scripts/e2e.ts create                     # sign in + create an invoice against the API
+bun scripts/e2e.ts pay VLM-XXXX-XXXX          # pay it on Arc and settle
+```
+
+## Security notes
+
+* The settlement contract never holds funds. It forwards `msg.value` in the same call, has a reentrancy lock, and reverts if the payee rejects the transfer.
+* Settlement is counted only from `InvoicePaid` events emitted by the configured contract, filtered by `invoiceId` and `payee`. Payments sent to any other address do not count towards an invoice.
+* Sessions are HMAC-signed and come from a one-time nonce message signed by the wallet.
+* Invoices are immutable once sealed. Changes are new revisions.
+
+## License
+
+MIT
