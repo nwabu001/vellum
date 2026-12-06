@@ -1,7 +1,7 @@
 // Vellum front end: router, shell and pages.
 import qrcode from "qrcode-generator";
 import { esc, $, $$, money, short, shortId, date, ago, toast, copy, avatar, icon, statusOf } from "./util";
-import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, type Config } from "./chain";
+import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, ensureArc, type Config } from "./chain";
 import { paper } from "./doc";
 
 const app = document.getElementById("app")!;
@@ -573,6 +573,10 @@ async function invoicePage({ code }: Record<string, string>) {
         btn.disabled = false; btn.textContent = `Pay ${money(amount)} USDC`;
         return;
       }
+      msg("");
+      btn.innerHTML = `<span class="spin"></span>Approve Arc Testnet in your wallet…`;
+      msg(`<div class="note info">${icon.wallet(16)}<span>If your wallet asks to add or switch to Arc Testnet, approve it. Then confirm the payment.</span></div>`);
+      await ensureArc();
       msg("");
       btn.innerHTML = `<span class="spin"></span>Confirm in your wallet…`;
       step(2, "run");
