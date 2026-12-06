@@ -7,7 +7,8 @@
 **Live app:** https://vellum.nsol-studio.workers.dev
 **Source code:** https://github.com/nwabu001/vellum
 **Paid example (open it, then click Verify):** https://vellum.nsol-studio.workers.dev/i/VLM-1AQW-E186
-**Open invoice judges can pay themselves:** https://vellum.nsol-studio.workers.dev/i/VLM-RP5P-RCZM
+**Open invoice judges can pay themselves:** https://vellum.nsol-studio.workers.dev/i/VLM-HXFS-EVFZ
+**Paid from a browser wallet (MetaMask):** https://vellum.nsol-studio.workers.dev/i/VLM-RP5P-RCZM
 
 ## How it moves USDC on Arc
 A client pays an invoice with one transaction to `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` on Arc testnet

@@ -124,10 +124,23 @@ export async function payInvoice(inv: { invoiceId: Hex; payee: string; blobId: s
   try {
     gas = (BigInt(await rpc("eth_estimateGas", [{ from: activeAddress, to: c.contract, data, value: "0x" + value.toString(16) }])) * 13n) / 10n;
   } catch { gas = 160_000n; }
-  return active.request({
+  const send = () => active.request({
     method: "eth_sendTransaction",
-    params: [{ from: activeAddress, to: c.contract, data, value: "0x" + value.toString(16), gas: "0x" + gas.toString(16), maxFeePerGas: "0x" + maxFee.toString(16), maxPriorityFeePerGas: "0x" + (1_000_000_000n).toString(16) }],
+    params: [{ from: activeAddress!.toLowerCase(), to: c.contract.toLowerCase(), data, value: "0x" + value.toString(16), gas: "0x" + gas.toString(16), maxFeePerGas: "0x" + maxFee.toString(16), maxPriorityFeePerGas: "0x" + (1_000_000_000n).toString(16) }],
   });
+  try {
+    return await send();
+  } catch (e: any) {
+    // Wallets with per-network permissions (MetaMask) reject with 4100 when the site was
+    // connected before Arc was added. Re-request the account on Arc, then retry once.
+    if (e?.code !== 4100 && !/not been authorized/i.test(e?.message || "")) throw e;
+    // Stale per-network permission: drop this site's grant and connect again, which
+    // makes the wallet issue a fresh permission that includes Arc.
+    try { await active.request({ method: "wallet_revokePermissions", params: [{ eth_accounts: {} }] }); } catch {}
+    const accounts: string[] = await active.request({ method: "eth_requestAccounts" });
+    if (accounts?.[0]) activeAddress = getAddress(accounts[0]);
+    return send();
+  }
 }
 
 export async function waitForReceipt(hash: string, timeoutMs = 90_000) {
