@@ -5,13 +5,13 @@
 **One-liner:** Invoices and payment links settled in USDC on Arc, with every invoice, receipt and void kept on Walrus through Morse.
 
 **Live app:** https://getvellum.pages.dev
-**Source code:** https://github.com/nwabu001/vellum
+**Source code:** https://codeberg.org/nwabu001/vellum
 **Paid example (open it, then click Verify):** https://getvellum.pages.dev/i/VLM-1AQW-E186
 **Open invoice judges can pay themselves:** https://getvellum.pages.dev/i/VLM-HXFS-EVFZ
 **Paid from a browser wallet (MetaMask):** https://getvellum.pages.dev/i/VLM-RP5P-RCZM
 
-**Note on MetaMask warnings:** MetaMask currently flags all pages.dev sites; a removal request is open at
-https://github.com/MetaMask/eth-phishing-detect/issues/320753. The site is testnet-only and its contract is verified.
+**Note on MetaMask warnings:** MetaMask currently flags all pages.dev sites, so it may show a "Malicious site" alert here.
+A removal request has been filed with MetaMask. The site is testnet-only and its settlement contract is verified on the Arc explorer.
 
 ## How it moves USDC on Arc
 A client pays an invoice with one transaction to `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` on Arc testnet
