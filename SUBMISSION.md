@@ -4,11 +4,11 @@
 
 **One-liner:** Invoices and payment links settled in USDC on Arc, with every invoice, receipt and void kept on Walrus through Morse.
 
-**Live app:** https://vellum.nsol-studio.workers.dev
+**Live app:** https://getvellum.pages.dev
 **Source code:** https://github.com/nwabu001/vellum
-**Paid example (open it, then click Verify):** https://vellum.nsol-studio.workers.dev/i/VLM-1AQW-E186
-**Open invoice judges can pay themselves:** https://vellum.nsol-studio.workers.dev/i/VLM-HXFS-EVFZ
-**Paid from a browser wallet (MetaMask):** https://vellum.nsol-studio.workers.dev/i/VLM-RP5P-RCZM
+**Paid example (open it, then click Verify):** https://getvellum.pages.dev/i/VLM-1AQW-E186
+**Open invoice judges can pay themselves:** https://getvellum.pages.dev/i/VLM-HXFS-EVFZ
+**Paid from a browser wallet (MetaMask):** https://getvellum.pages.dev/i/VLM-RP5P-RCZM
 
 ## How it moves USDC on Arc
 A client pays an invoice with one transaction to `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` on Arc testnet

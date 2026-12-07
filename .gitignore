@@ -6,3 +6,5 @@ dist
 contracts/out
 contracts/cache
 contracts/broadcast
+pages/dist/
+metamask-issue.md

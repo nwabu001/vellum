@@ -4,7 +4,7 @@
 <p align="center"><b>Get paid in USDC. Keep the paper trail for good.</b><br>
 Invoices and payment links settled in one transaction on <b>Arc</b>, with every invoice, receipt and void stored on <b>Walrus</b> through <b>Morse</b>.</p>
 
-<p align="center"><a href="https://vellum.nsol-studio.workers.dev">Live app</a> · <a href="https://vellum.nsol-studio.workers.dev/verify">Verifier</a> · Built for the Arc + Walrus Challenge</p>
+<p align="center"><a href="https://getvellum.pages.dev">Live app</a> · <a href="https://getvellum.pages.dev/verify">Verifier</a> · Built for the Arc + Walrus Challenge</p>
 
 ![Vellum](public/og.png)
 
@@ -89,8 +89,8 @@ flowchart LR
 
 | | |
 |---|---|
-| App | https://vellum.nsol-studio.workers.dev |
-| VellumSettlement (Arc testnet, chain 5042002) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.testnet.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
+| App | https://getvellum.pages.dev (Cloudflare Pages; `/api/*` goes to the Worker through a service binding) |
+| VellumSettlement (Arc testnet, chain 5042002, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.testnet.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
 | Morse publication "Vellum Ledger" (Sui testnet) | [`0xf49bfa3d…bcb1cd`](https://suiscan.xyz/testnet/object/0xf49bfa3dd1ed701281ff222d108501b34e48ee0f49d8025b990105dcfcbcb1cd), collection `invoices` |
 | Walrus aggregator | https://aggregator.walrus-testnet.walrus.space |
 
@@ -103,6 +103,7 @@ src/server/morse.ts   Morse SDK + Walrus publisher integration
 src/server/arc.ts     Arc RPC: receipts, chunked log scans, event decoding
 src/web/              Front end (TypeScript, no framework): router, wallet, documents, pages
 public/               HTML shell, styles, logo, social image
+pages/                Cloudflare Pages site: serves the front end, forwards /api/* to the Worker
 scripts/              build, contract deploy, Morse setup, end-to-end test
 ```
 
@@ -120,6 +121,7 @@ bun scripts/setup-morse.ts                    # create Morse publication + "invo
 wrangler secret put SUI_PRIVATE_KEY
 wrangler secret put SESSION_SECRET
 bash scripts/build.sh && wrangler deploy
+rm -rf pages/dist && cp -r dist pages/dist && (cd pages && wrangler pages deploy --branch main)
 bun scripts/e2e.ts create                     # sign in + create an invoice against the API
 bun scripts/e2e.ts pay VLM-XXXX-XXXX          # pay it on Arc and settle
 ```
