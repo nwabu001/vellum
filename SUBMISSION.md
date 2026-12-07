@@ -6,6 +6,7 @@
 
 **Live app:** https://getvellum.pages.dev
 **Source code:** https://codeberg.org/nwabu001/vellum
+**Demo video:** https://youtu.be/DPVGKP1Vu2I
 **Paid example (open it, then click Verify):** https://getvellum.pages.dev/i/VLM-1AQW-E186
 **Open invoice judges can pay themselves:** https://getvellum.pages.dev/i/VLM-HXFS-EVFZ
 **Paid from a browser wallet (MetaMask):** https://getvellum.pages.dev/i/VLM-RP5P-RCZM
