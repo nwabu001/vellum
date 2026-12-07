@@ -10,6 +10,9 @@
 **Open invoice judges can pay themselves:** https://getvellum.pages.dev/i/VLM-HXFS-EVFZ
 **Paid from a browser wallet (MetaMask):** https://getvellum.pages.dev/i/VLM-RP5P-RCZM
 
+**Note on MetaMask warnings:** MetaMask currently flags all pages.dev sites; a removal request is open at
+https://github.com/MetaMask/eth-phishing-detect/issues/320753. The site is testnet-only and its contract is verified.
+
 ## How it moves USDC on Arc
 A client pays an invoice with one transaction to `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` on Arc testnet
 (`0x9040e113520C65628d15eC271155eA0895F4b23c`). USDC is Arc's native currency, so no approval is needed. The contract forwards
