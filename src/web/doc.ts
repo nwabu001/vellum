@@ -48,7 +48,7 @@ export function paper(doc: any, o: PaperOpts = {}) {
       </div></div>
       ${doc.notes || doc.terms ? `<div class="doc-notes">${doc.notes ? `<div><label>Notes</label><p>${esc(doc.notes)}</p></div>` : "<div></div>"}${doc.terms ? `<div><label>Terms</label><p>${esc(doc.terms)}</p></div>` : ""}</div>` : ""}
       <div class="doc-foot">
-        <span>Pay to ${esc(shortId(doc.settlement?.payee || doc.issuer?.wallet || ""))} · Arc Testnet</span>
+        <span>Pay to ${esc(shortId(doc.settlement?.payee || doc.issuer?.wallet || ""))} · ${doc.settlement?.network === "arc-mainnet" ? "Arc Mainnet" : "Arc Testnet"}</span>
         <span>${o.blobId ? `Walrus blob ${esc(o.blobId.slice(0, 10))}…` : "Stored on Walrus via Morse"}${o.entryId != null ? ` · Morse entry #${o.entryId}` : ""}</span>
       </div>
     </div>

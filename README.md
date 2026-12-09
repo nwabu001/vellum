@@ -33,7 +33,7 @@ Each side references the other. The Arc payment event carries the Walrus blob ID
 | **Voids that don't erase** | Voiding appends a void notice, and the original stays on record. |
 | **Independent verifier** | `/verify/<code>` re-reads the Morse entry from Sui, downloads every revision from Walrus, checks its SHA-256 and blob object against Morse, and re-checks every payment on Arc. |
 | **Payment detection without the client** | If a payer closes the tab, the server finds the payment by scanning `InvoicePaid` logs on Arc (chunked under Arc's 10k-block log range). |
-| **Wallet sign-in** | EIP-4361-style message signing, EIP-6963 multi-wallet discovery, automatic Arc Testnet network add/switch. |
+| **Wallet sign-in** | EIP-4361-style message signing, EIP-6963 multi-wallet discovery, automatic Arc Mainnet / Arc Testnet network add/switch. |
 | **Dashboard** | Outstanding and collected totals, filters, search, CSV export, share links with QR code and email. |
 | **Print / PDF** | Print styles render a clean A4 document. |
 
@@ -56,7 +56,7 @@ flowchart LR
   subgraph Sui testnet
     MORSE[Morse publication<br/>collection: invoices]
   end
-  subgraph Arc testnet
+  subgraph Arc mainnet + testnet
     SET[VellumSettlement]
   end
 
@@ -90,7 +90,9 @@ flowchart LR
 | | |
 |---|---|
 | App | https://getvellum.pages.dev (Cloudflare Pages; `/api/*` goes to the Worker through a service binding) |
-| VellumSettlement (Arc testnet, chain 5042002, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.testnet.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
+| VellumSettlement (Arc Mainnet, chain 5042, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
+| VellumSettlement (Arc Testnet, chain 5042002, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.testnet.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
+| First mainnet invoice (paid, verified) | [VLM-ABMV-FW78](https://getvellum.pages.dev/i/VLM-ABMV-FW78), [tx](https://explorer.arc.io/tx/0xd182c4527a419579771af7ec49da13a3a399bbd1f2aac4ab8f1032a95f60ef65) |
 | Morse publication "Vellum Ledger" (Sui testnet) | [`0xf49bfa3d…bcb1cd`](https://suiscan.xyz/testnet/object/0xf49bfa3dd1ed701281ff222d108501b34e48ee0f49d8025b990105dcfcbcb1cd), collection `invoices` |
 | Walrus aggregator | https://aggregator.walrus-testnet.walrus.space |
 
@@ -115,7 +117,7 @@ Requirements: Bun ≥ 1.2, Foundry, Wrangler 4, a Sui testnet key with SUI, and 
 bun install
 bun scripts/genkeys.ts > .secrets.json        # Sui storage signer + EVM deployer
 cd contracts && forge test && cd ..           # contract tests
-bash scripts/deploy-contract.sh               # deploy VellumSettlement to Arc testnet
+bash scripts/deploy-contract.sh               # deploy VellumSettlement to Arc testnet (RPC=https://rpc.mainnet.arc.io for mainnet)
 bun scripts/setup-morse.ts                    # create Morse publication + "invoices" collection
 # put the contract and Morse IDs in wrangler.toml [vars], then:
 wrangler secret put SUI_PRIVATE_KEY

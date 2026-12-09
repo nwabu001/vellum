@@ -1,7 +1,7 @@
 // Vellum front end: router, shell and pages.
 import qrcode from "qrcode-generator";
 import { esc, $, $$, money, short, shortId, date, ago, toast, copy, avatar, icon, statusOf } from "./util";
-import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, ensureArc, type Config } from "./chain";
+import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, ensureArc, netFor, type Config } from "./chain";
 import { paper } from "./doc";
 
 const app = document.getElementById("app")!;
@@ -58,7 +58,7 @@ function shell(body: string, opts: { minimal?: boolean } = {}) {
       <a href="/app" data-link class="${current === "app" ? "on" : ""}">Dashboard</a>
     </nav>`}
     <div class="spacer"></div>
-    <span class="net"><i></i>Arc Testnet</span>
+    <span class="net"><i></i>Arc Mainnet · Testnet</span>
     ${s ? `<div style="position:relative"><button class="acct" id="acct">${avatar(s.address)}<span>${short(s.address)}</span>${icon.dots(16)}</button></div>`
         : `<button class="btn sm" id="signin">${icon.wallet(16)}Sign in</button>`}
   </div></header>
@@ -198,7 +198,7 @@ async function landing() {
       <details><summary>What is stored on Walrus?</summary><p>The complete invoice document (parties, line items, totals, settlement details) as JSON, plus every receipt and void notice. Each is a Walrus blob referenced by a revision in Vellum's Morse publication on Sui, so the history is ordered and append-only.</p></details>
       <details><summary>Can an invoice be changed after it is sent?</summary><p>No. The sealed document's blob and SHA-256 hash are fixed. An invoice can be voided, but the void is a new revision that sits next to the original. Nothing is removed.</p></details>
       <details><summary>Do my clients need an account?</summary><p>No. They open the link, connect any EVM wallet and pay. If their wallet doesn't know Arc yet, Vellum adds the network for them.</p></details>
-      <details><summary>Is this on mainnet?</summary><p>Vellum runs on Arc Testnet and Walrus Testnet today. Test USDC is free from faucet.circle.com.</p></details>
+      <details><summary>Is this on mainnet?</summary><p>Yes. When you create an invoice you choose where it settles: Arc Mainnet for real USDC, or Arc Testnet for trials with free test USDC from faucet.circle.com. Documents and receipts are stored on Walrus through Morse either way.</p></details>
     </div>
   </div></section>
 
@@ -314,7 +314,10 @@ async function editor() {
   let me: any = null;
   try { me = (await api("/api/me")).profile; } catch (e: any) { if (e.status === 401) return void gate(); }
   const due = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  cfg = await config();
+  const nets = Object.values(cfg.networks);
   const st: any = {
+    network: cfg.networks["arc-mainnet"] ? "arc-mainnet" : "arc-testnet",
     kind: kind0, reusable: false, title: "", number: "",
     issuer: { name: me?.name || "", email: me?.email || "", address: me?.address || "", taxId: me?.taxId || "" },
     client: { name: "", email: "", address: "" },
@@ -331,6 +334,7 @@ async function editor() {
             <label><input type="radio" name="kind" value="invoice" ${kind0 === "invoice" ? "checked" : ""}><span><b>Invoice</b><small>Billed to a named client, with a due date</small></span></label>
             <label><input type="radio" name="kind" value="link" ${kind0 === "link" ? "checked" : ""}><span><b>Payment link</b><small>Anyone with the link can pay</small></span></label>
           </div>
+          ${nets.length > 1 ? `<div class="seg" style="margin-top:14px">${nets.map((n) => `<label><input type="radio" name="network" value="${n.id}" ${st.network === n.id ? "checked" : ""}><span><b>${esc(n.name)}</b><small>${n.testnet ? "Free test USDC, for trying Vellum out" : "Real USDC, paid straight to your wallet"}</small></span></label>`).join("")}</div>` : ""}
           <label class="check" id="reuse-wrap" style="margin-top:14px;${kind0 === "link" ? "" : "display:none"}"><input type="checkbox" name="reusable"><span><b style="font-weight:600">Reusable link</b><br><small class="muted">Stays open and accepts any number of payments, such as a product, ticket or donation</small></span></label>
         </div>
         <div class="form-sec"><h3>From</h3>
@@ -398,7 +402,7 @@ async function editor() {
     $("#preview")!.innerHTML = paper({
       kind: st.kind, code: "", number: st.number, title: st.title || (st.kind === "link" ? "Payment" : "Untitled invoice"),
       issuer: st.issuer, client: st.client.name ? st.client : null, items: c.items, subtotal: c.subtotal, discount: c.discount, discountPct: num(st.discountPct), tax: c.tax, taxPct: num(st.taxPct), total: c.total,
-      issueDate: new Date().toISOString().slice(0, 10), dueDate: st.dueDate, notes: st.notes, terms: st.terms, settlement: { payee: st.payee },
+      issueDate: new Date().toISOString().slice(0, 10), dueDate: st.dueDate, notes: st.notes, terms: st.terms, settlement: { payee: st.payee, network: st.network },
     });
     $("#pv-total")!.textContent = `${money(c.total)} USDC`;
   };
@@ -424,7 +428,7 @@ async function editor() {
     const btn = $<HTMLButtonElement>("#submit")!;
     const items = st.items.filter((it: any) => it.description.trim() || it.unitPrice);
     const body = {
-      kind: st.kind, reusable: st.reusable, title: st.title, number: st.number, payee: st.payee.trim(),
+      kind: st.kind, network: st.network, reusable: st.reusable, title: st.title, number: st.number, payee: st.payee.trim(),
       issuer: st.issuer, client: st.client.name.trim() ? st.client : undefined,
       items: items.map((it: any) => ({ description: it.description, quantity: String(it.quantity || "1").replace(/,/g, ""), unitPrice: String(it.unitPrice).replace(/,/g, "") })),
       discountPct: st.discountPct || "0", taxPct: st.taxPct || "0", dueDate: st.dueDate || undefined, notes: st.notes, terms: st.terms,
@@ -474,6 +478,7 @@ async function invoicePage({ code }: Record<string, string>) {
   const mine = s && s.address === inv.issuer;
   let lastPaidTx: string | null = null;
 
+  const net = netFor(cfg, inv.network);
   const draw = () => {
     const st = statusOf(inv);
     const remaining = Math.max(0, Number(inv.total) - Number(inv.paid));
@@ -492,7 +497,7 @@ async function invoicePage({ code }: Record<string, string>) {
         </div>
       </div>
       <div class="pay-layout">
-        <div>${paper(inv.doc, { status: inv.status, paid: inv.paid, blobId: rev0.blob.blobId, entryId: inv.morse.entryId, printable: true, stampLabel: inv.payments.length ? `tx ${short(inv.payments[inv.payments.length - 1].txHash)}` : "settled on Arc" })}</div>
+        <div>${paper(inv.doc, { status: inv.status, paid: inv.paid, blobId: rev0.blob.blobId, entryId: inv.morse.entryId, printable: true, stampLabel: inv.payments.length ? `tx ${short(inv.payments[inv.payments.length - 1].txHash)}` : `settled on ${net.name}` })}</div>
         <div class="sticky">
           <div class="card pay-card" id="paycard">
             ${canPay ? `
@@ -503,14 +508,14 @@ async function invoicePage({ code }: Record<string, string>) {
               ${inv.doc.reusable && inv.sales ? `<div class="note info" style="margin-top:14px">${icon.check(16)}<span>${inv.sales} payment${inv.sales === 1 ? "" : "s"} received through this link.</span></div>` : ""}
               <div class="pay-steps" id="steps">
                 <div class="pay-step on" data-s="1"><span class="b">1</span>Connect a wallet</div>
-                <div class="pay-step" data-s="2"><span class="b">2</span>Confirm the payment on Arc</div>
+                <div class="pay-step" data-s="2"><span class="b">2</span>Confirm the payment on ${esc(net.name)}</div>
                 <div class="pay-step" data-s="3"><span class="b">3</span>Receipt sealed on Walrus</div>
               </div>
               <button class="btn lg block" id="pay">${connected() ? `Pay ${money(payAmount)} USDC` : `${icon.wallet(18)}Connect wallet to pay`}</button>
               <div id="pay-msg" style="margin-top:12px"></div>
-              <p class="faint" style="font-size:12px;margin:14px 0 0;text-align:center">One transaction. Funds go directly to the payee. Need test USDC? <a href="https://faucet.circle.com" target="_blank" rel="noopener" class="linkish">faucet.circle.com</a></p>`
+              <p class="faint" style="font-size:12px;margin:14px 0 0;text-align:center">One transaction on ${esc(net.name)}. Funds go directly to the payee.${net.testnet ? ` Need test USDC? <a href="https://faucet.circle.com" target="_blank" rel="noopener" class="linkish">faucet.circle.com</a>` : ""}</p>`
             : inv.status === "paid" ? `
-              <div style="display:flex;gap:12px;align-items:center"><span style="width:44px;height:44px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;flex:none">${icon.check(22)}</span><div><b style="font-size:17px">Paid in full</b><div class="muted" style="font-size:13px">${money(inv.paid)} USDC settled on Arc</div></div></div>
+              <div style="display:flex;gap:12px;align-items:center"><span style="width:44px;height:44px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;flex:none">${icon.check(22)}</span><div><b style="font-size:17px">Paid in full</b><div class="muted" style="font-size:13px">${money(inv.paid)} USDC settled on ${esc(net.name)}</div></div></div>
               ${lastPaidTx ? `<div class="note ok" style="margin-top:16px">${icon.check(16)}<span>Thank you. Your payment is confirmed and a receipt is being sealed on Walrus.</span></div>` : ""}`
             : `<div style="display:flex;gap:12px;align-items:center"><span style="width:44px;height:44px;border-radius:50%;background:var(--red-soft);color:var(--red);display:grid;place-items:center;flex:none">${icon.x(20)}</span><div><b style="font-size:17px">Voided</b><div class="muted" style="font-size:13px">This invoice was cancelled by the issuer and can't be paid.</div></div></div>`}
           </div>
@@ -524,12 +529,13 @@ async function invoicePage({ code }: Record<string, string>) {
                 ${r.morse ? ` · <a href="${cfg.suiscan}/tx/${r.morse.digest}" target="_blank" rel="noopener" class="mono">Sui ${shortId(r.morse.digest)}</a>` : ""}
                 ${i === 0 && inv.morse.state === "error" ? `<small style="color:var(--red)">Anchoring failed: ${esc(inv.morse.error)}</small>` : ""}
               </div>`).join("")}
-              ${inv.payments.map((p: any) => `<div class="tl"><b>${money(p.amount)} USDC paid</b><small>${p.timestamp ? date(p.timestamp * 1000, true) : ""} · from <span class="mono">${short(p.payer)}</span></small><a href="${cfg.explorer}/tx/${p.txHash}" target="_blank" rel="noopener" class="mono">Arc ${shortId(p.txHash)}</a></div>`).join("")}
+              ${inv.payments.map((p: any) => `<div class="tl"><b>${money(p.amount)} USDC paid</b><small>${p.timestamp ? date(p.timestamp * 1000, true) : ""} · from <span class="mono">${short(p.payer)}</span></small><a href="${net.explorer}/tx/${p.txHash}" target="_blank" rel="noopener" class="mono">Arc ${shortId(p.txHash)}</a></div>`).join("")}
             </div>
             <div style="margin-top:16px">
               <div class="kv"><span>Invoice ID</span><span class="mono" title="${inv.invoiceId}">${shortId(inv.invoiceId)}</span></div>
               <div class="kv"><span>Morse entry</span><span>${inv.morse.entryId != null ? `#${inv.morse.entryId} in "invoices"` : "pending"}</span></div>
-              <div class="kv"><span>Settlement</span><a href="${cfg.explorer}/address/${cfg.contract}" target="_blank" rel="noopener" class="mono">${short(cfg.contract)}</a></div>
+              <div class="kv"><span>Network</span><span>${esc(net.name)}</span></div>
+              <div class="kv"><span>Settlement</span><a href="${net.explorer}/address/${inv.doc.settlement.contract}" target="_blank" rel="noopener" class="mono">${short(inv.doc.settlement.contract)}</a></div>
             </div>
           </div>
         </div>
@@ -567,30 +573,30 @@ async function invoicePage({ code }: Record<string, string>) {
       }
       step(1, "done"); step(2, "on");
       const who = connected()!;
-      const bal = await usdcBalance(who).catch(() => null);
+      const bal = await usdcBalance(net, who).catch(() => null);
       if (bal !== null && Number(bal) < Number(amount) + 0.01) {
-        msg(`<div class="note warn">${icon.alert(16)}<span>This wallet has ${money(bal)} USDC on Arc Testnet. Get test USDC at <a href="https://faucet.circle.com" target="_blank" rel="noopener">faucet.circle.com</a> (choose Arc Testnet), then try again.</span></div>`);
+        msg(`<div class="note warn">${icon.alert(16)}<span>This wallet has ${money(bal)} USDC on ${esc(net.name)}. ${net.testnet ? `Get test USDC at <a href="https://faucet.circle.com" target="_blank" rel="noopener">faucet.circle.com</a> (choose Arc Testnet), then try again.` : "Add USDC on Arc Mainnet to this wallet, then try again."}</span></div>`);
         btn.disabled = false; btn.textContent = `Pay ${money(amount)} USDC`;
         return;
       }
       msg("");
-      btn.innerHTML = `<span class="spin"></span>Approve Arc Testnet in your wallet…`;
-      msg(`<div class="note info">${icon.wallet(16)}<span>If your wallet asks to add or switch to Arc Testnet, approve it. Then confirm the payment.</span></div>`);
-      await ensureArc();
+      btn.innerHTML = `<span class="spin"></span>Approve ${esc(net.name)} in your wallet…`;
+      msg(`<div class="note info">${icon.wallet(16)}<span>If your wallet asks to add or switch to ${esc(net.name)}, approve it. Then confirm the payment.</span></div>`);
+      await ensureArc(net);
       msg("");
       btn.innerHTML = `<span class="spin"></span>Confirm in your wallet…`;
       step(2, "run");
-      const hash = await payInvoice({ invoiceId: inv.invoiceId, payee: inv.payee, blobId: inv.revisions[0].blob.blobId, amount });
+      const hash = await payInvoice(net, { invoiceId: inv.invoiceId, payee: inv.payee, blobId: inv.revisions[0].blob.blobId, amount });
       btn.innerHTML = `<span class="spin"></span>Settling on Arc…`;
-      msg(`<div class="note info">${icon.clock(16)}<span>Submitted. <a href="${cfg.explorer}/tx/${hash}" target="_blank" rel="noopener">View on Arc explorer</a></span></div>`);
-      await waitForReceipt(hash);
+      msg(`<div class="note info">${icon.clock(16)}<span>Submitted. <a href="${net.explorer}/tx/${hash}" target="_blank" rel="noopener">View on Arc explorer</a></span></div>`);
+      await waitForReceipt(net, hash);
       step(2, "done"); step(3, "run");
       btn.innerHTML = `<span class="spin"></span>Sealing receipt on Walrus…`;
       inv = await api(`/api/invoices/${inv.code}/settle`, { method: "POST", body: { txHash: hash } });
       lastPaidTx = hash;
       toast("Payment confirmed. Receipt sealed on Walrus");
       draw();
-      if (inv.doc.reusable) msg(`<div class="note ok">${icon.check(16)}<span>Payment received. <a href="${cfg.explorer}/tx/${hash}" target="_blank" rel="noopener">Arc transaction</a> · receipt added to the record.</span></div>`);
+      if (inv.doc.reusable) msg(`<div class="note ok">${icon.check(16)}<span>Payment received. <a href="${net.explorer}/tx/${hash}" target="_blank" rel="noopener">Arc transaction</a> · receipt added to the record.</span></div>`);
     } catch (e: any) {
       walletError(e);
       btn.disabled = false;

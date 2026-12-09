@@ -1,7 +1,10 @@
-// API client, session, and EIP-1193 wallet handling for Arc testnet.
+// API client, session, and EIP-1193 wallet handling for Arc (testnet and mainnet).
 import { encodeFunctionData, parseUnits, formatUnits, getAddress, type Hex } from "viem";
 
-export interface Config { chainId: number; rpc: string; explorer: string; contract: string; aggregator: string; suiscan: string; publication: string; signer: string; epochs: number }
+export interface Net { id: "arc-testnet" | "arc-mainnet"; name: string; chainId: number; rpc: string; explorer: string; contract: string; testnet: boolean }
+export interface Config { networks: Record<string, Net>; defaultNetwork: string; aggregator: string; suiscan: string; publication: string; signer: string; epochs: number }
+/** The network an invoice settles on (records made before mainnet support are testnet). */
+export const netFor = (c: Config, id?: string): Net => c.networks[id || "arc-testnet"] || c.networks["arc-testnet"];
 let _config: Config | null = null;
 
 // ---------------------------------------------------------------- API
@@ -81,8 +84,7 @@ export async function signIn(choose: (list: Detail[]) => Promise<Detail | null>)
   return s;
 }
 
-export async function ensureArc() {
-  const c = await config();
+export async function ensureArc(c: Net) {
   const hexId = "0x" + c.chainId.toString(16);
   const current = await active.request({ method: "eth_chainId" });
   if (parseInt(current, 16) === c.chainId) return;
@@ -92,37 +94,35 @@ export async function ensureArc() {
     if (e?.code === 4902 || /unrecognized|not added|unknown chain/i.test(e?.message || "")) {
       await active.request({
         method: "wallet_addEthereumChain",
-        params: [{ chainId: hexId, chainName: "Arc Testnet", nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 }, rpcUrls: [c.rpc], blockExplorerUrls: [c.explorer] }],
+        params: [{ chainId: hexId, chainName: c.name, nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 }, rpcUrls: [c.rpc], blockExplorerUrls: [c.explorer] }],
       });
     } else throw e;
   }
 }
 
-async function rpc(method: string, params: unknown[]) {
-  const c = await config();
+async function rpc(c: Net, method: string, params: unknown[]) {
   const res = await fetch(c.rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
   const j = await res.json();
   if (j.error) throw new Error(j.error.message);
   return j.result;
 }
 
-export async function usdcBalance(addr: string): Promise<string> {
-  return formatUnits(BigInt(await rpc("eth_getBalance", [addr, "latest"])), 18);
+export async function usdcBalance(c: Net, addr: string): Promise<string> {
+  return formatUnits(BigInt(await rpc(c, "eth_getBalance", [addr, "latest"])), 18);
 }
 
 const PAY_ABI = [{ type: "function", name: "pay", stateMutability: "payable", inputs: [{ name: "invoiceId", type: "bytes32" }, { name: "payee", type: "address" }, { name: "walrusBlobId", type: "string" }], outputs: [] }] as const;
 
-export async function payInvoice(inv: { invoiceId: Hex; payee: string; blobId: string; amount: string }): Promise<Hex> {
-  const c = await config();
-  await ensureArc();
+export async function payInvoice(c: Net, inv: { invoiceId: Hex; payee: string; blobId: string; amount: string }): Promise<Hex> {
+  await ensureArc(c);
   const data = encodeFunctionData({ abi: PAY_ABI, functionName: "pay", args: [inv.invoiceId, getAddress(inv.payee), inv.blobId] });
   const value = parseUnits(inv.amount, 18);
-  const gasPrice = BigInt(await rpc("eth_gasPrice", []));
+  const gasPrice = BigInt(await rpc(c, "eth_gasPrice", []));
   const floor = 25_000_000_000n; // Arc drops txs under the 20 gwei base fee floor
   const maxFee = gasPrice * 2n > floor ? gasPrice * 2n : floor;
   let gas: bigint;
   try {
-    gas = (BigInt(await rpc("eth_estimateGas", [{ from: activeAddress, to: c.contract, data, value: "0x" + value.toString(16) }])) * 13n) / 10n;
+    gas = (BigInt(await rpc(c, "eth_estimateGas", [{ from: activeAddress, to: c.contract, data, value: "0x" + value.toString(16) }])) * 13n) / 10n;
   } catch { gas = 160_000n; }
   const send = () => active.request({
     method: "eth_sendTransaction",
@@ -143,15 +143,15 @@ export async function payInvoice(inv: { invoiceId: Hex; payee: string; blobId: s
   }
 }
 
-export async function waitForReceipt(hash: string, timeoutMs = 90_000) {
+export async function waitForReceipt(c: Net, hash: string, timeoutMs = 90_000) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
-    const r = await rpc("eth_getTransactionReceipt", [hash]).catch(() => null);
+    const r = await rpc(c, "eth_getTransactionReceipt", [hash]).catch(() => null);
     if (r) {
-      if (r.status !== "0x1") throw new Error("The payment transaction reverted on Arc");
+      if (r.status !== "0x1") throw new Error("The payment transaction reverted on " + c.name);
       return r;
     }
     await new Promise((res) => setTimeout(res, 900));
   }
-  throw new Error("Timed out waiting for Arc to confirm the payment");
+  throw new Error("Timed out waiting for " + c.name + " to confirm the payment");
 }

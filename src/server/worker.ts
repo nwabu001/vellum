@@ -3,7 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { verifyMessage, getAddress, isAddress, parseUnits, formatUnits, type Hex } from "viem";
 import { uploadBlob, anchorNewEntry, anchorRevision, readEntry, describe, AGGREGATOR, STORAGE_EPOCHS, type StoredBlob } from "./morse";
-import { ARC, invoiceIdOf, paymentsInTx, scanPayments, blockNumber, blockTimestamp, rpc, type Payment } from "./arc";
+import { NETWORKS, netOf, invoiceIdOf, paymentsInTx, scanPayments, blockNumber, blockTimestamp, rpc, type Net, type NetworkId, type Payment } from "./arc";
 
 export interface Env {
   LEDGER: DurableObjectNamespace<Ledger>;
@@ -14,6 +14,7 @@ export interface Env {
   MORSE_PUBLISHER_CAP_ID: string;
   SESSION_SECRET: string;
   SETTLEMENT_CONTRACT: string;
+  SETTLEMENT_CONTRACT_MAINNET?: string;
 }
 
 // ---------------------------------------------------------------- types
@@ -45,7 +46,7 @@ interface InvoiceDoc {
   dueDate?: string;
   notes?: string;
   terms?: string;
-  settlement: { network: "arc-testnet"; chainId: number; contract: string; payee: string; method: "VellumSettlement.pay(bytes32,address,string)" };
+  settlement: { network: NetworkId; chainId: number; contract: string; payee: string; method: "VellumSettlement.pay(bytes32,address,string)" };
   storage: { network: "walrus-testnet"; via: "morse"; publication: string; collection: "invoices" };
   createdAt: string;
 }
@@ -55,6 +56,7 @@ interface Revision { kind: "invoice" | "receipt" | "void"; blob: StoredBlob & { 
 interface Rec {
   code: string;
   invoiceId: Hex;
+  network?: NetworkId; // absent on records made before mainnet support (= arc-testnet)
   issuer: string;
   payee: string;
   kind: Kind;
@@ -126,7 +128,7 @@ const party = (p: any, field: string, requireName: boolean): Party | undefined =
 
 function publicView(r: Rec) {
   return {
-    code: r.code, invoiceId: r.invoiceId, issuer: r.issuer, payee: r.payee, kind: r.kind, status: r.status,
+    code: r.code, invoiceId: r.invoiceId, network: r.network || r.doc.settlement?.network || "arc-testnet", issuer: r.issuer, payee: r.payee, kind: r.kind, status: r.status,
     total: r.total, paid: fmt18(r.paidWei), sales: r.sales, doc: r.doc, payments: r.payments,
     revisions: r.revisions, morse: r.morse, createdAt: r.createdAt,
   };
@@ -149,6 +151,14 @@ export class Ledger extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, address TEXT NOT NULL, expires INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, rev INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL, error TEXT)`);
   }
+
+  // ---------- networks
+  contractFor(net: Net): string {
+    const c = net.id === "arc-mainnet" ? this.env.SETTLEMENT_CONTRACT_MAINNET : this.env.SETTLEMENT_CONTRACT;
+    if (!c) throw bad(`${net.name} is not available yet`);
+    return c;
+  }
+  netFor(r: Rec): Net { return netOf(r.network || r.doc.settlement?.network); }
 
   // ---------- storage
   get(code: string): Rec | null {
@@ -258,8 +268,13 @@ export class Ledger extends DurableObject<Env> {
   }
 
   config() {
+    const networks: Record<string, unknown> = {};
+    for (const n of Object.values(NETWORKS)) {
+      const contract = n.id === "arc-mainnet" ? this.env.SETTLEMENT_CONTRACT_MAINNET : this.env.SETTLEMENT_CONTRACT;
+      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet };
+    }
     return {
-      chainId: ARC.chainId, rpc: ARC.rpc[0], explorer: ARC.explorer, contract: this.env.SETTLEMENT_CONTRACT,
+      networks, defaultNetwork: this.env.SETTLEMENT_CONTRACT_MAINNET ? "arc-mainnet" : "arc-testnet",
       aggregator: AGGREGATOR, suiscan: "https://suiscan.xyz/testnet", publication: this.env.MORSE_PUBLICATION_ID,
       signer: this.env.SUI_ADDRESS, epochs: STORAGE_EPOCHS,
     };
@@ -277,6 +292,8 @@ export class Ledger extends DurableObject<Env> {
   // ---------- create
   async create(addr: string, b: any) {
     const kind: Kind = b.kind === "link" ? "link" : "invoice";
+    const net = netOf(b.network === "arc-mainnet" ? "arc-mainnet" : "arc-testnet");
+    const contract = this.contractFor(net);
     const issuerP = party(b.issuer, "Your business", true)!;
     const client = kind === "invoice" ? party(b.client, "Client", true) : party(b.client, "Client", false);
     const payee = b.payee ? String(b.payee) : addr;
@@ -323,14 +340,14 @@ export class Ledger extends DurableObject<Env> {
       reusable: kind === "link" && !!b.reusable,
       issueDate: now.toISOString().slice(0, 10), dueDate,
       notes: str(b.notes, 1200, "Notes"), terms: str(b.terms, 600, "Terms"),
-      settlement: { network: "arc-testnet", chainId: ARC.chainId, contract: this.env.SETTLEMENT_CONTRACT, payee: getAddress(payee), method: "VellumSettlement.pay(bytes32,address,string)" },
+      settlement: { network: net.id, chainId: net.chainId, contract, payee: getAddress(payee), method: "VellumSettlement.pay(bytes32,address,string)" },
       storage: { network: "walrus-testnet", via: "morse", publication: this.env.MORSE_PUBLICATION_ID, collection: "invoices" },
       createdAt: now.toISOString(),
     };
     const bytes = enc.encode(JSON.stringify(doc, null, 2));
-    const [blob, sha, head] = await Promise.all([uploadBlob(this.env.SUI_ADDRESS, bytes), sha256Hex(bytes), blockNumber()]);
+    const [blob, sha, head] = await Promise.all([uploadBlob(this.env.SUI_ADDRESS, bytes), sha256Hex(bytes), blockNumber(net)]);
     const rec: Rec = {
-      code, invoiceId, issuer: addr, payee: getAddress(payee), kind,
+      code, invoiceId, network: net.id, issuer: addr, payee: getAddress(payee), kind,
       status: doc.reusable ? "active" : "open",
       total: doc.total, totalWei: parseUnits(doc.total, 18).toString(), paidWei: "0", sales: 0,
       doc, payments: [],
@@ -347,11 +364,12 @@ export class Ledger extends DurableObject<Env> {
   async settle(code: string, txHash: string): Promise<Rec> {
     const r = this.get(code);
     if (!r) throw new HttpError(404, "No invoice with this code");
+    const net = this.netFor(r);
     let found: Payment[] = [];
     for (let i = 0; i < 6; i++) {
-      found = await paymentsInTx(this.env.SETTLEMENT_CONTRACT, txHash, r.invoiceId, r.payee);
+      found = await paymentsInTx(net, r.doc.settlement.contract, txHash, r.invoiceId, r.payee);
       if (found.length) break;
-      const receipt = await rpc("eth_getTransactionReceipt", [txHash]);
+      const receipt = await rpc(net, "eth_getTransactionReceipt", [txHash]);
       if (receipt) break; // mined but carries no matching payment
       await new Promise((res) => setTimeout(res, 1200));
     }
@@ -363,7 +381,7 @@ export class Ledger extends DurableObject<Env> {
     if (r.status === "void" || r.status === "paid") return r;
     if (Date.now() - r.lastScan < 12_000) return r;
     try {
-      const { payments, scannedTo } = await scanPayments(this.env.SETTLEMENT_CONTRACT, r.invoiceId, r.payee, BigInt(r.scannedTo) + 1n, 6);
+      const { payments, scannedTo } = await scanPayments(this.netFor(r), r.doc.settlement.contract, r.invoiceId, r.payee, BigInt(r.scannedTo) + 1n, 6);
       const fresh = this.get(r.code)!;
       fresh.scannedTo = scannedTo.toString();
       fresh.lastScan = Date.now();
@@ -379,10 +397,11 @@ export class Ledger extends DurableObject<Env> {
   async record(r0: Rec, found: Payment[]): Promise<Rec> {
     const r = this.get(r0.code)!;
     const known = new Set(r.payments.map((p) => `${p.txHash}:${p.amountWei}:${p.payer}`));
+    const net = this.netFor(r);
     const fresh = found.filter((p) => !known.has(`${p.txHash}:${p.amountWei}:${p.payer}`));
     if (!fresh.length) return r;
     for (const p of fresh) {
-      try { p.timestamp = await blockTimestamp(p.blockNumber); } catch { p.timestamp = Math.floor(Date.now() / 1000); }
+      try { p.timestamp = await blockTimestamp(net, p.blockNumber); } catch { p.timestamp = Math.floor(Date.now() / 1000); }
     }
     r.payments.push(...fresh);
     const paid = r.payments.reduce((a, p) => a + BigInt(p.amountWei), 0n);
@@ -400,8 +419,8 @@ export class Ledger extends DurableObject<Env> {
       payee: r.payee,
       status: r.status,
       paidTotal: fmt18(r.paidWei),
-      payments: fresh.map((p) => ({ ...p, explorer: `${ARC.explorer}/tx/${p.txHash}` })),
-      settlement: { network: "arc-testnet", chainId: ARC.chainId, contract: this.env.SETTLEMENT_CONTRACT, event: "InvoicePaid(bytes32,address,address,uint256,string)" },
+      payments: fresh.map((p) => ({ ...p, explorer: `${net.explorer}/tx/${p.txHash}` })),
+      settlement: { network: net.id, chainId: net.chainId, contract: r.doc.settlement.contract, event: "InvoicePaid(bytes32,address,address,uint256,string)" },
       issuedAt: new Date().toISOString(),
     };
     const bytes = enc.encode(JSON.stringify(receipt, null, 2));
@@ -532,13 +551,14 @@ export class Ledger extends DurableObject<Env> {
       });
     }
     // 3. Payments on Arc
+    const net = this.netFor(r);
     for (const p of r.payments) {
       try {
-        const found = await paymentsInTx(this.env.SETTLEMENT_CONTRACT, p.txHash, r.invoiceId, r.payee);
+        const found = await paymentsInTx(net, r.doc.settlement.contract, p.txHash, r.invoiceId, r.payee);
         const ok = found.some((f) => f.amountWei === p.amountWei && f.payer === p.payer);
-        checks.push({ id: `pay-${p.txHash}`, label: `Payment of ${p.amount} USDC settled on Arc`, ok, detail: `From ${short(p.payer)} to ${short(p.payee)} in block ${p.blockNumber}`, link: `${ARC.explorer}/tx/${p.txHash}` });
+        checks.push({ id: `pay-${p.txHash}`, label: `Payment of ${p.amount} USDC settled on ${net.name}`, ok, detail: `From ${short(p.payer)} to ${short(p.payee)} in block ${p.blockNumber}`, link: `${net.explorer}/tx/${p.txHash}` });
       } catch (e) {
-        checks.push({ id: `pay-${p.txHash}`, label: `Payment of ${p.amount} USDC settled on Arc`, ok: false, detail: describe(e), link: `${ARC.explorer}/tx/${p.txHash}` });
+        checks.push({ id: `pay-${p.txHash}`, label: `Payment of ${p.amount} USDC settled on ${net.name}`, ok: false, detail: describe(e), link: `${net.explorer}/tx/${p.txHash}` });
       }
     }
     const verdict = checks.some((c) => c.ok === false) ? "failed" : checks.some((c) => c.ok === null) ? "pending" : "verified";

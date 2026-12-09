@@ -1,13 +1,23 @@
-// Arc testnet reads: settlement verification for Vellum invoices.
+// Arc reads (testnet and mainnet): settlement verification for Vellum invoices.
 import { decodeEventLog, keccak256, toHex, parseAbiItem, formatUnits, getAddress, type Hex } from "viem";
 
-export const ARC = {
-  chainId: 5042002,
-  rpc: ["https://rpc.testnet.arc.io", "https://rpc.drpc.testnet.arc.io", "https://rpc.blockdaemon.testnet.arc.io"],
-  explorer: "https://explorer.testnet.arc.io",
-  usdc: "0x3600000000000000000000000000000000000000",
-  maxLogRange: 9999n,
+export type NetworkId = "arc-testnet" | "arc-mainnet";
+export interface Net { id: NetworkId; name: string; chainId: number; rpc: string[]; explorer: string; testnet: boolean }
+
+export const NETWORKS: Record<NetworkId, Net> = {
+  "arc-testnet": {
+    id: "arc-testnet", name: "Arc Testnet", chainId: 5042002, testnet: true,
+    rpc: ["https://rpc.testnet.arc.io", "https://rpc.drpc.testnet.arc.io", "https://rpc.blockdaemon.testnet.arc.io"],
+    explorer: "https://explorer.testnet.arc.io",
+  },
+  "arc-mainnet": {
+    id: "arc-mainnet", name: "Arc Mainnet", chainId: 5042, testnet: false,
+    rpc: ["https://rpc.mainnet.arc.io", "https://rpc.drpc.mainnet.arc.io", "https://rpc.blockdaemon.mainnet.arc.io", "https://rpc.quicknode.mainnet.arc.io"],
+    explorer: "https://explorer.arc.io",
+  },
 };
+export const netOf = (id?: string): Net => NETWORKS[(id as NetworkId)] || NETWORKS["arc-testnet"];
+const MAX_LOG_RANGE = 9999n;
 
 export const INVOICE_PAID = parseAbiItem(
   "event InvoicePaid(bytes32 indexed invoiceId, address indexed payer, address indexed payee, uint256 amount, string walrusBlobId)",
@@ -18,11 +28,12 @@ export function invoiceIdOf(code: string): Hex {
   return keccak256(toHex(code));
 }
 
-let rpcIdx = 0;
-export async function rpc<T = any>(method: string, params: unknown[]): Promise<T> {
+const rpcIdx: Record<string, number> = {};
+export async function rpc<T = any>(net: Net, method: string, params: unknown[]): Promise<T> {
   let lastErr: unknown;
-  for (let i = 0; i < ARC.rpc.length; i++) {
-    const url = ARC.rpc[(rpcIdx + i) % ARC.rpc.length];
+  const start = rpcIdx[net.id] || 0;
+  for (let i = 0; i < net.rpc.length; i++) {
+    const url = net.rpc[(start + i) % net.rpc.length];
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -34,14 +45,14 @@ export async function rpc<T = any>(method: string, params: unknown[]): Promise<T
       return j.result as T;
     } catch (e) {
       lastErr = e;
-      rpcIdx = (rpcIdx + 1) % ARC.rpc.length;
+      rpcIdx[net.id] = (start + i + 1) % net.rpc.length;
     }
   }
   throw lastErr;
 }
 
-export async function blockNumber(): Promise<bigint> {
-  return BigInt(await rpc<string>("eth_blockNumber", []));
+export async function blockNumber(net: Net): Promise<bigint> {
+  return BigInt(await rpc<string>(net, "eth_blockNumber", []));
 }
 
 export interface Payment {
@@ -73,10 +84,10 @@ function toPayment(log: any): Payment | null {
 }
 
 /** Payments to `payee` for `invoiceId` contained in a specific transaction. */
-export async function paymentsInTx(contract: string, txHash: string, invoiceId: Hex, payee: string): Promise<Payment[]> {
-  const receipt: any = await rpc("eth_getTransactionReceipt", [txHash]);
+export async function paymentsInTx(net: Net, contract: string, txHash: string, invoiceId: Hex, payee: string): Promise<Payment[]> {
+  const receipt: any = await rpc(net, "eth_getTransactionReceipt", [txHash]);
   if (!receipt) return [];
-  if (receipt.status !== "0x1") throw new Error("Transaction reverted on Arc");
+  if (receipt.status !== "0x1") throw new Error("Transaction reverted on " + net.name);
   const out: Payment[] = [];
   for (const log of receipt.logs || []) {
     if (log.address.toLowerCase() !== contract.toLowerCase()) continue;
@@ -88,15 +99,15 @@ export async function paymentsInTx(contract: string, txHash: string, invoiceId: 
 }
 
 /** Scan logs in ranges (Arc caps getLogs at 10k blocks). Returns payments and the last scanned block. */
-export async function scanPayments(contract: string, invoiceId: Hex, payee: string, from: bigint, maxChunks = 8) {
-  const latest = await blockNumber();
+export async function scanPayments(net: Net, contract: string, invoiceId: Hex, payee: string, from: bigint, maxChunks = 8) {
+  const latest = await blockNumber(net);
   const payeeTopic = ("0x" + payee.toLowerCase().replace(/^0x/, "").padStart(64, "0")) as Hex;
   const payments: Payment[] = [];
   let cursor = from;
   let chunks = 0;
   while (cursor <= latest && chunks < maxChunks) {
-    const to = cursor + ARC.maxLogRange - 1n > latest ? latest : cursor + ARC.maxLogRange - 1n;
-    const logs: any[] = await rpc("eth_getLogs", [
+    const to = cursor + MAX_LOG_RANGE - 1n > latest ? latest : cursor + MAX_LOG_RANGE - 1n;
+    const logs: any[] = await rpc(net, "eth_getLogs", [
       { address: contract, fromBlock: toHex(cursor), toBlock: toHex(to), topics: [INVOICE_PAID_TOPIC, invoiceId, null, payeeTopic] },
     ]);
     for (const l of logs) {
@@ -109,7 +120,7 @@ export async function scanPayments(contract: string, invoiceId: Hex, payee: stri
   return { payments, scannedTo: cursor - 1n, caughtUp: cursor > latest };
 }
 
-export async function blockTimestamp(n: number): Promise<number> {
-  const b: any = await rpc("eth_getBlockByNumber", [toHex(n), false]);
+export async function blockTimestamp(net: Net, n: number): Promise<number> {
+  const b: any = await rpc(net, "eth_getBlockByNumber", [toHex(n), false]);
   return Number(BigInt(b.timestamp));
 }

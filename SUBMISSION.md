@@ -10,13 +10,15 @@
 **Paid example (open it, then click Verify):** https://getvellum.pages.dev/i/VLM-1AQW-E186
 **Open invoice judges can pay themselves:** https://getvellum.pages.dev/i/VLM-HXFS-EVFZ
 **Paid from a browser wallet (MetaMask):** https://getvellum.pages.dev/i/VLM-RP5P-RCZM
+**Live on Arc Mainnet:** paid with real USDC, https://getvellum.pages.dev/i/VLM-ABMV-FW78 ([tx](https://explorer.arc.io/tx/0xd182c4527a419579771af7ec49da13a3a399bbd1f2aac4ab8f1032a95f60ef65))
 
 **Note on MetaMask warnings:** MetaMask currently flags all pages.dev sites, so it may show a "Malicious site" alert here.
-A removal request has been filed with MetaMask. The site is testnet-only and its settlement contract is verified on the Arc explorer.
+A removal request has been filed with MetaMask. The settlement contract is source-verified on both Arc explorers and never holds funds.
 
 ## How it moves USDC on Arc
-A client pays an invoice with one transaction to `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` on Arc testnet
-(`0x9040e113520C65628d15eC271155eA0895F4b23c`). USDC is Arc's native currency, so no approval is needed. The contract forwards
+A client pays an invoice with one transaction to `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` on Arc
+(`0x9040e113520C65628d15eC271155eA0895F4b23c`, the same address on Arc Mainnet and Arc Testnet). The issuer picks the network
+for each invoice: Arc Mainnet for real USDC, or Arc Testnet for trials. USDC is Arc's native currency, so no approval is needed. The contract forwards
 the full amount to the issuer in the same call and emits `InvoicePaid`, which carries the Walrus blob ID of the invoice it pays.
 Partial payments and reusable payment links are supported. Example settlement tx:
 https://explorer.testnet.arc.io/tx/0x495bc4bb2511dda0bd78a0e24c25ddced59ab686d6c2863399324789faa4b471
