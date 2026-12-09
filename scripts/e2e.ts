@@ -2,7 +2,7 @@
 import { privateKeyToAccount } from "viem/accounts";
 import { createWalletClient, createPublicClient, http, parseUnits } from "viem";
 import { arcTestnet } from "viem/chains";
-const BASE = process.env.BASE || "https://vellum.nsol-studio.workers.dev";
+const BASE = process.env.BASE || "https://getvellum.pages.dev";
 const s = await Bun.file(".secrets.json").json();
 const acct = privateKeyToAccount(process.env.SIGNER === "2" ? s.evmKey2 : s.evmKey);
 const payer = privateKeyToAccount(s.evmKey);

@@ -78,7 +78,7 @@ function shell(body: string, opts: { minimal?: boolean } = {}) {
 }
 const footer = () => `<footer class="foot"><div class="wrap">
   <span style="display:flex;gap:10px;align-items:center"><img src="/logo.svg" width="20" height="20" alt="">Vellum · USDC settlement on Arc, records on Walrus via Morse</span>
-  <span><a href="/verify" data-link>Verify a document</a><a href="https://docs.arc.io" target="_blank" rel="noopener">Arc</a><a href="https://docs.morsecms.xyz" target="_blank" rel="noopener">Morse</a><a href="https://codeberg.org/nwabu001/vellum" target="_blank" rel="noopener">Source</a></span>
+  <span><a href="/verify" data-link>Verify a document</a><a href="https://docs.arc.io" target="_blank" rel="noopener">Arc</a><a href="https://docs.morsecms.xyz" target="_blank" rel="noopener">Morse</a><a href="https://github.com/Solking-crpto/vellum" target="_blank" rel="noopener">Source</a></span>
 </div></footer>`;
 
 // ---------------------------------------------------------------- modals
