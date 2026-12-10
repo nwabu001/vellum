@@ -5,7 +5,7 @@
 **One-liner:** Invoices and payment links settled in USDC on Arc, with every invoice, receipt and void kept on Walrus through Morse.
 
 **Live app:** https://getvellum.pages.dev
-**Source code:** https://github.com/Solking-crpto/vellum
+**Source code:** https://codeberg.org/nwabu001/vellum
 **Demo video:** https://youtu.be/DPVGKP1Vu2I
 **Paid example (open it, then click Verify):** https://getvellum.pages.dev/i/VLM-1AQW-E186
 **Open invoice judges can pay themselves:** https://getvellum.pages.dev/i/VLM-HXFS-EVFZ
