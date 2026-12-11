@@ -1,7 +1,8 @@
 // API client, session, and EIP-1193 wallet handling for Arc (testnet and mainnet).
 import { encodeFunctionData, parseUnits, formatUnits, getAddress, type Hex } from "viem";
 
-export interface Net { id: "arc-testnet" | "arc-mainnet"; name: string; chainId: number; rpc: string; explorer: string; contract: string; testnet: boolean }
+export interface Storage { sui: "testnet" | "mainnet"; aggregator: string; suiscan: string; publication: string; epochs: number }
+export interface Net { id: "arc-testnet" | "arc-mainnet"; name: string; chainId: number; rpc: string; explorer: string; contract: string; testnet: boolean; storage: Storage }
 export interface Config { networks: Record<string, Net>; defaultNetwork: string; aggregator: string; suiscan: string; publication: string; signer: string; epochs: number }
 /** The network an invoice settles on (records made before mainnet support are testnet). */
 export const netFor = (c: Config, id?: string): Net => c.networks[id || "arc-testnet"] || c.networks["arc-testnet"];

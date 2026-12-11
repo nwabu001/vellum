@@ -479,6 +479,8 @@ async function invoicePage({ code }: Record<string, string>) {
   let lastPaidTx: string | null = null;
 
   const net = netFor(cfg, inv.network);
+  // Where this invoice's documents live (records made before mainnet storage are on testnet).
+  const store = inv.doc.storage?.network === "walrus-mainnet" ? cfg.networks["arc-mainnet"].storage : { aggregator: cfg.aggregator, suiscan: cfg.suiscan };
   const draw = () => {
     const st = statusOf(inv);
     const remaining = Math.max(0, Number(inv.total) - Number(inv.paid));
@@ -525,8 +527,8 @@ async function invoicePage({ code }: Record<string, string>) {
               ${inv.revisions.map((r: any, i: number) => `<div class="tl${r.morse ? "" : " pending"}">
                 <b>${r.kind === "invoice" ? "Invoice sealed" : r.kind === "receipt" ? "Payment receipt" : "Void notice"}</b>
                 <small>${date(r.createdAt, true)} · ${r.morse ? `Morse revision #${r.morse.revisionId}` : "recording on Sui…"}</small>
-                <a href="${cfg.aggregator}/v1/blobs/${r.blob.blobId}" target="_blank" rel="noopener" class="mono">Walrus ${shortId(r.blob.blobId)}</a>
-                ${r.morse ? ` · <a href="${cfg.suiscan}/tx/${r.morse.digest}" target="_blank" rel="noopener" class="mono">Sui ${shortId(r.morse.digest)}</a>` : ""}
+                <a href="${store.aggregator}/v1/blobs/${r.blob.blobId}" target="_blank" rel="noopener" class="mono">Walrus ${shortId(r.blob.blobId)}</a>
+                ${r.morse ? ` · <a href="${store.suiscan}/tx/${r.morse.digest}" target="_blank" rel="noopener" class="mono">Sui ${shortId(r.morse.digest)}</a>` : ""}
                 ${i === 0 && inv.morse.state === "error" ? `<small style="color:var(--red)">Anchoring failed: ${esc(inv.morse.error)}</small>` : ""}
               </div>`).join("")}
               ${inv.payments.map((p: any) => `<div class="tl"><b>${money(p.amount)} USDC paid</b><small>${p.timestamp ? date(p.timestamp * 1000, true) : ""} · from <span class="mono">${short(p.payer)}</span></small><a href="${net.explorer}/tx/${p.txHash}" target="_blank" rel="noopener" class="mono">Arc ${shortId(p.txHash)}</a></div>`).join("")}

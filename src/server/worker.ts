@@ -2,7 +2,7 @@
 // strongly consistent index and the serialized writer for Sui/Morse anchoring.
 import { DurableObject } from "cloudflare:workers";
 import { verifyMessage, getAddress, isAddress, parseUnits, formatUnits, type Hex } from "viem";
-import { uploadBlob, anchorNewEntry, anchorRevision, readEntry, describe, AGGREGATOR, STORAGE_EPOCHS, type StoredBlob } from "./morse";
+import { uploadBlob, anchorNewEntry, anchorRevision, readEntry, describe, publicationFor, STORAGE, type SuiNet, type StoredBlob } from "./morse";
 import { NETWORKS, netOf, invoiceIdOf, paymentsInTx, scanPayments, blockNumber, blockTimestamp, rpc, type Net, type NetworkId, type Payment } from "./arc";
 
 export interface Env {
@@ -12,6 +12,8 @@ export interface Env {
   SUI_ADDRESS: string;
   MORSE_PUBLICATION_ID: string;
   MORSE_PUBLISHER_CAP_ID: string;
+  MORSE_PUBLICATION_ID_MAINNET?: string;
+  MORSE_PUBLISHER_CAP_ID_MAINNET?: string;
   SESSION_SECRET: string;
   SETTLEMENT_CONTRACT: string;
   SETTLEMENT_CONTRACT_MAINNET?: string;
@@ -47,7 +49,7 @@ interface InvoiceDoc {
   notes?: string;
   terms?: string;
   settlement: { network: NetworkId; chainId: number; contract: string; payee: string; method: "VellumSettlement.pay(bytes32,address,string)" };
-  storage: { network: "walrus-testnet"; via: "morse"; publication: string; collection: "invoices" };
+  storage: { network: string; via: "morse"; publication: string; collection: "invoices" };
   createdAt: string;
 }
 
@@ -159,6 +161,24 @@ export class Ledger extends DurableObject<Env> {
     return c;
   }
   netFor(r: Rec): Net { return netOf(r.network || r.doc.settlement?.network); }
+  /** Storage follows settlement: Arc Mainnet invoices live on Walrus/Sui mainnet. */
+  suiFor(net: Net): SuiNet {
+    return net.id === "arc-mainnet" && this.env.MORSE_PUBLICATION_ID_MAINNET ? "mainnet" : "testnet";
+  }
+  suiOf(r: Rec): SuiNet { return r.doc.storage?.network === "walrus-mainnet" ? "mainnet" : "testnet"; }
+
+  // Every mainnet Sui transaction is signed by one wallet and spends its gas coins,
+  // so they run one at a time: two at once could lock a coin until the epoch ends.
+  private suiQueue: Promise<unknown> = Promise.resolve();
+  serial<T>(net: SuiNet, fn: () => Promise<T>): Promise<T> {
+    if (net !== "mainnet") return fn();
+    const run = this.suiQueue.then(fn, fn);
+    this.suiQueue = run.catch(() => {});
+    return run;
+  }
+  upload(net: SuiNet, bytes: Uint8Array): Promise<StoredBlob> {
+    return this.serial(net, () => uploadBlob(this.env, this.env.SUI_ADDRESS, bytes, net));
+  }
 
   // ---------- storage
   get(code: string): Rec | null {
@@ -271,12 +291,14 @@ export class Ledger extends DurableObject<Env> {
     const networks: Record<string, unknown> = {};
     for (const n of Object.values(NETWORKS)) {
       const contract = n.id === "arc-mainnet" ? this.env.SETTLEMENT_CONTRACT_MAINNET : this.env.SETTLEMENT_CONTRACT;
-      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet };
+      const sui = this.suiFor(n);
+      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet,
+        storage: { sui, aggregator: STORAGE[sui].aggregator, suiscan: STORAGE[sui].suiscan, publication: publicationFor(this.env, sui).publicationId, epochs: STORAGE[sui].epochs } };
     }
     return {
       networks, defaultNetwork: this.env.SETTLEMENT_CONTRACT_MAINNET ? "arc-mainnet" : "arc-testnet",
-      aggregator: AGGREGATOR, suiscan: "https://suiscan.xyz/testnet", publication: this.env.MORSE_PUBLICATION_ID,
-      signer: this.env.SUI_ADDRESS, epochs: STORAGE_EPOCHS,
+      aggregator: STORAGE.testnet.aggregator, suiscan: STORAGE.testnet.suiscan, publication: this.env.MORSE_PUBLICATION_ID,
+      signer: this.env.SUI_ADDRESS, epochs: STORAGE.testnet.epochs,
     };
   }
 
@@ -294,6 +316,7 @@ export class Ledger extends DurableObject<Env> {
     const kind: Kind = b.kind === "link" ? "link" : "invoice";
     const net = netOf(b.network === "arc-mainnet" ? "arc-mainnet" : "arc-testnet");
     const contract = this.contractFor(net);
+    const sui = this.suiFor(net);
     const issuerP = party(b.issuer, "Your business", true)!;
     const client = kind === "invoice" ? party(b.client, "Client", true) : party(b.client, "Client", false);
     const payee = b.payee ? String(b.payee) : addr;
@@ -341,11 +364,11 @@ export class Ledger extends DurableObject<Env> {
       issueDate: now.toISOString().slice(0, 10), dueDate,
       notes: str(b.notes, 1200, "Notes"), terms: str(b.terms, 600, "Terms"),
       settlement: { network: net.id, chainId: net.chainId, contract, payee: getAddress(payee), method: "VellumSettlement.pay(bytes32,address,string)" },
-      storage: { network: "walrus-testnet", via: "morse", publication: this.env.MORSE_PUBLICATION_ID, collection: "invoices" },
+      storage: { network: STORAGE[sui].walrusNetwork, via: "morse", publication: publicationFor(this.env, sui).publicationId, collection: "invoices" },
       createdAt: now.toISOString(),
     };
     const bytes = enc.encode(JSON.stringify(doc, null, 2));
-    const [blob, sha, head] = await Promise.all([uploadBlob(this.env.SUI_ADDRESS, bytes), sha256Hex(bytes), blockNumber(net)]);
+    const [blob, sha, head] = await Promise.all([this.upload(sui, bytes), sha256Hex(bytes), blockNumber(net)]);
     const rec: Rec = {
       code, invoiceId, network: net.id, issuer: addr, payee: getAddress(payee), kind,
       status: doc.reusable ? "active" : "open",
@@ -426,7 +449,7 @@ export class Ledger extends DurableObject<Env> {
     const bytes = enc.encode(JSON.stringify(receipt, null, 2));
     let rev: Revision | null = null;
     try {
-      const blob = await uploadBlob(this.env.SUI_ADDRESS, bytes);
+      const blob = await this.upload(this.suiOf(r), bytes);
       rev = { kind: "receipt", blob: { ...blob, sha256: await sha256Hex(bytes) }, createdAt: receipt.issuedAt, payments: fresh.map((p) => p.txHash) };
       r.revisions.push(rev);
     } catch (e) {
@@ -446,7 +469,7 @@ export class Ledger extends DurableObject<Env> {
     r.status = "void";
     const notice = { schema: "vellum.void/1", invoice: { code: r.code, invoiceId: r.invoiceId, walrusBlobId: r.revisions[0].blob.blobId }, reason: reason || null, voidedBy: addr, voidedAt: new Date().toISOString() };
     const bytes = enc.encode(JSON.stringify(notice, null, 2));
-    const blob = await uploadBlob(this.env.SUI_ADDRESS, bytes);
+    const blob = await this.upload(this.suiOf(r), bytes);
     r.revisions.push({ kind: "void", blob: { ...blob, sha256: await sha256Hex(bytes) }, createdAt: notice.voidedAt });
     this.put(r);
     await this.enqueue(code, r.revisions.length - 1);
@@ -470,7 +493,8 @@ export class Ledger extends DurableObject<Env> {
       try {
         if (idx === 0) {
           if (r.morse.entryId === null) {
-            const a = await anchorNewEntry(this.env, r.code, rev.blob.blobObjectId, "application/json");
+            const sui = this.suiOf(r);
+            const a = await this.serial(sui, () => anchorNewEntry(this.env, r.code, rev.blob.blobObjectId, "application/json", sui));
             const latest = this.get(r.code)!;
             latest.morse = { entryId: a.entryId, state: "anchored" };
             latest.revisions[0].morse = { revisionId: a.revisionId, digest: a.digest };
@@ -479,7 +503,8 @@ export class Ledger extends DurableObject<Env> {
         } else {
           if (r.morse.entryId === null) throw new Error("waiting for entry");
           if (!rev.morse) {
-            const a = await anchorRevision(this.env, r.morse.entryId, rev.blob.blobObjectId, "application/json");
+            const sui = this.suiOf(r), entryId = r.morse.entryId;
+            const a = await this.serial(sui, () => anchorRevision(this.env, entryId, rev.blob.blobObjectId, "application/json", sui));
             const latest = this.get(r.code)!;
             latest.revisions[idx].morse = { revisionId: a.revisionId, digest: a.digest };
             latest.morse.state = "anchored";
@@ -514,16 +539,18 @@ export class Ledger extends DurableObject<Env> {
     const checks: { id: string; label: string; ok: boolean | null; detail: string; link?: string }[] = [];
     // 1. Morse entry on Sui
     let entry: any = null;
+    const sui = this.suiOf(r), st = STORAGE[sui], pubId = publicationFor(this.env, sui).publicationId;
+    const suiLabel = `Morse entry found on Sui ${sui === "mainnet" ? "Mainnet" : "Testnet"}`;
     if (r.morse.entryId !== null) {
       try {
-        entry = await readEntry(this.env, r.morse.entryId);
+        entry = await readEntry(this.env, r.morse.entryId, sui);
         const okName = entry.name === r.code;
-        checks.push({ id: "morse", label: "Morse entry found on Sui", ok: okName, detail: `Publication ${short(this.env.MORSE_PUBLICATION_ID)}, collection "invoices", entry #${entry.id} "${entry.name}", ${entry.revisions.length} revision(s)`, link: `https://suiscan.xyz/testnet/object/${this.env.MORSE_PUBLICATION_ID}` });
+        checks.push({ id: "morse", label: suiLabel, ok: okName, detail: `Publication ${short(pubId)}, collection "invoices", entry #${entry.id} "${entry.name}", ${entry.revisions.length} revision(s)`, link: `${st.suiscan}/object/${pubId}` });
       } catch (e) {
-        checks.push({ id: "morse", label: "Morse entry found on Sui", ok: false, detail: describe(e) });
+        checks.push({ id: "morse", label: suiLabel, ok: false, detail: describe(e) });
       }
     } else {
-      checks.push({ id: "morse", label: "Morse entry found on Sui", ok: null, detail: "Anchoring is still in progress" });
+      checks.push({ id: "morse", label: suiLabel, ok: null, detail: "Anchoring is still in progress" });
     }
     // 2. Each revision: blob object matches Morse, bytes match stored hash
     for (let i = 0; i < r.revisions.length; i++) {
@@ -532,12 +559,12 @@ export class Ledger extends DurableObject<Env> {
       const objOk = onchain ? onchain.blobRef?.kind === "blob" && onchain.blobRef.blobObjectId === rev.blob.blobObjectId : null;
       let bytesOk: boolean | null = null, detail = "";
       try {
-        const res = await fetch(`${AGGREGATOR}/v1/blobs/${rev.blob.blobId}`);
+        const res = await fetch(`${st.aggregator}/v1/blobs/${rev.blob.blobId}`);
         if (!res.ok) throw new Error(`aggregator HTTP ${res.status}`);
         const bytes = new Uint8Array(await res.arrayBuffer());
         const h = await sha256Hex(bytes);
         bytesOk = h === rev.blob.sha256;
-        detail = `SHA-256 ${h.slice(0, 16)}…  ${bytes.length} bytes from Walrus`;
+        detail = `SHA-256 ${h.slice(0, 16)}…  ${bytes.length} bytes from Walrus ${sui === "mainnet" ? "Mainnet" : "Testnet"}`;
       } catch (e: any) {
         detail = `Walrus read failed: ${e.message}`;
         bytesOk = false;
@@ -547,7 +574,7 @@ export class Ledger extends DurableObject<Env> {
         id: `rev${i}`, label: `${label} intact on Walrus`,
         ok: bytesOk === false || objOk === false ? false : bytesOk && objOk ? true : null,
         detail: `${detail}${objOk === null ? " · Morse revision pending" : objOk ? ` · matches Morse revision #${rev.morse!.revisionId}` : " · Morse revision mismatch"}`,
-        link: `${AGGREGATOR}/v1/blobs/${rev.blob.blobId}`,
+        link: `${st.aggregator}/v1/blobs/${rev.blob.blobId}`,
       });
     }
     // 3. Payments on Arc
