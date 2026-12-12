@@ -49,11 +49,11 @@ flowchart LR
     API[Worker API]
     DO[(Ledger Durable Object<br/>SQLite index + serialized Sui writer)]
   end
-  subgraph Walrus testnet
+  subgraph Walrus mainnet + testnet
     PUB[Publishers]
     AGG[Aggregator]
   end
-  subgraph Sui testnet
+  subgraph Sui mainnet + testnet
     MORSE[Morse publication<br/>collection: invoices]
   end
   subgraph Arc mainnet + testnet
@@ -93,8 +93,11 @@ flowchart LR
 | VellumSettlement (Arc Mainnet, chain 5042, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
 | VellumSettlement (Arc Testnet, chain 5042002, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.testnet.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
 | First mainnet invoice (paid, verified) | [VLM-ABMV-FW78](https://getvellum.pages.dev/i/VLM-ABMV-FW78), [tx](https://explorer.arc.io/tx/0xd182c4527a419579771af7ec49da13a3a399bbd1f2aac4ab8f1032a95f60ef65) |
+| Morse publication "Vellum Ledger" (Sui mainnet, for Arc Mainnet invoices) | [`0x27249cc0…6dc2d9`](https://suiscan.xyz/mainnet/object/0x27249cc091b09d3e704f47bbeb044319ac07bb95f770f7ce14ae0ee2836dc2d9), collection `invoices` |
 | Morse publication "Vellum Ledger" (Sui testnet) | [`0xf49bfa3d…bcb1cd`](https://suiscan.xyz/testnet/object/0xf49bfa3dd1ed701281ff222d108501b34e48ee0f49d8025b990105dcfcbcb1cd), collection `invoices` |
-| Walrus aggregator | https://aggregator.walrus-testnet.walrus.space |
+| Walrus mainnet | uploads through Mysten's upload relay (paid in WAL, 13 epochs ≈ 6 months); read via https://aggregator.walrus-mainnet.walrus.space |
+| Walrus testnet | public publishers; read via https://aggregator.walrus-testnet.walrus.space |
+| Fully mainnet invoice (Arc + Walrus + Sui mainnet, verified) | [VLM-ATTQ-60BY](https://getvellum.pages.dev/i/VLM-ATTQ-60BY), [tx](https://explorer.arc.io/tx/0xbd1c6122c21199cacfbde2c4a9ea57b053b263f5b7cbcd8df7e19d2988bdec01) |
 
 ## Repository
 

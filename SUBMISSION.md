@@ -10,7 +10,8 @@
 **Paid example (open it, then click Verify):** https://getvellum.pages.dev/i/VLM-1AQW-E186
 **Open invoice judges can pay themselves:** https://getvellum.pages.dev/i/VLM-HXFS-EVFZ
 **Paid from a browser wallet (MetaMask):** https://getvellum.pages.dev/i/VLM-RP5P-RCZM
-**Live on Arc Mainnet:** paid with real USDC, https://getvellum.pages.dev/i/VLM-ABMV-FW78 ([tx](https://explorer.arc.io/tx/0xd182c4527a419579771af7ec49da13a3a399bbd1f2aac4ab8f1032a95f60ef65))
+**Fully on mainnet:** paid in USDC on Arc Mainnet, stored on Walrus Mainnet, recorded in Morse on Sui Mainnet: https://getvellum.pages.dev/i/VLM-ATTQ-60BY ([tx](https://explorer.arc.io/tx/0xbd1c6122c21199cacfbde2c4a9ea57b053b263f5b7cbcd8df7e19d2988bdec01))
+**First Arc Mainnet payment:** paid with real USDC, https://getvellum.pages.dev/i/VLM-ABMV-FW78 ([tx](https://explorer.arc.io/tx/0xd182c4527a419579771af7ec49da13a3a399bbd1f2aac4ab8f1032a95f60ef65))
 
 **Note on MetaMask warnings:** MetaMask currently flags all pages.dev sites, so it may show a "Malicious site" alert here.
 A removal request has been filed with MetaMask. The settlement contract is source-verified on both Arc explorers and never holds funds.
