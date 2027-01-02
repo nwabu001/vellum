@@ -3,7 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { verifyMessage, getAddress, isAddress, parseUnits, formatUnits, type Hex } from "viem";
 import { uploadBlob, anchorNewEntry, anchorRevision, readEntry, describe, publicationFor, STORAGE, type SuiNet, type StoredBlob } from "./morse";
-import { NETWORKS, netOf, invoiceIdOf, paymentsInTx, scanPayments, blockNumber, blockTimestamp, rpc, type Net, type NetworkId, type Payment } from "./arc";
+import { NETWORKS, netOf, invoiceIdOf, paymentsInTx, scanPayments, blockNumber, blockTimestamp, rpc, payMethod, paidEvent, type Net, type NetworkId, type Payment } from "./arc";
 
 export interface Env {
   LEDGER: DurableObjectNamespace<Ledger>;
@@ -17,6 +17,7 @@ export interface Env {
   SESSION_SECRET: string;
   SETTLEMENT_CONTRACT: string;
   SETTLEMENT_CONTRACT_MAINNET?: string;
+  SETTLEMENT_CONTRACT_FUJI?: string;
 }
 
 // ---------------------------------------------------------------- types
@@ -48,7 +49,7 @@ interface InvoiceDoc {
   dueDate?: string;
   notes?: string;
   terms?: string;
-  settlement: { network: NetworkId; chainId: number; contract: string; payee: string; method: "VellumSettlement.pay(bytes32,address,string)" };
+  settlement: { network: NetworkId; chainId: number; contract: string; payee: string; token?: string; method: string };
   storage: { network: string; via: "morse"; publication: string; collection: "invoices" };
   createdAt: string;
 }
@@ -155,15 +156,23 @@ export class Ledger extends DurableObject<Env> {
   }
 
   // ---------- networks
+  /** A network without a contract configured is switched off everywhere. */
+  contractOn(net: Net): string | undefined {
+    return {
+      "arc-testnet": this.env.SETTLEMENT_CONTRACT,
+      "arc-mainnet": this.env.SETTLEMENT_CONTRACT_MAINNET,
+      "avalanche-fuji": this.env.SETTLEMENT_CONTRACT_FUJI,
+    }[net.id];
+  }
   contractFor(net: Net): string {
-    const c = net.id === "arc-mainnet" ? this.env.SETTLEMENT_CONTRACT_MAINNET : this.env.SETTLEMENT_CONTRACT;
+    const c = this.contractOn(net);
     if (!c) throw bad(`${net.name} is not available yet`);
     return c;
   }
   netFor(r: Rec): Net { return netOf(r.network || r.doc.settlement?.network); }
-  /** Storage follows settlement: Arc Mainnet invoices live on Walrus/Sui mainnet. */
+  /** Storage follows settlement: mainnet invoices live on Walrus/Sui mainnet. */
   suiFor(net: Net): SuiNet {
-    return net.id === "arc-mainnet" && this.env.MORSE_PUBLICATION_ID_MAINNET ? "mainnet" : "testnet";
+    return !net.testnet && this.env.MORSE_PUBLICATION_ID_MAINNET ? "mainnet" : "testnet";
   }
   suiOf(r: Rec): SuiNet { return r.doc.storage?.network === "walrus-mainnet" ? "mainnet" : "testnet"; }
 
@@ -290,9 +299,9 @@ export class Ledger extends DurableObject<Env> {
   config() {
     const networks: Record<string, unknown> = {};
     for (const n of Object.values(NETWORKS)) {
-      const contract = n.id === "arc-mainnet" ? this.env.SETTLEMENT_CONTRACT_MAINNET : this.env.SETTLEMENT_CONTRACT;
+      const contract = this.contractOn(n);
       const sui = this.suiFor(n);
-      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet,
+      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet, native: n.native, token: n.token,
         storage: { sui, aggregator: STORAGE[sui].aggregator, suiscan: STORAGE[sui].suiscan, publication: publicationFor(this.env, sui).publicationId, epochs: STORAGE[sui].epochs } };
     }
     return {
@@ -314,7 +323,8 @@ export class Ledger extends DurableObject<Env> {
   // ---------- create
   async create(addr: string, b: any) {
     const kind: Kind = b.kind === "link" ? "link" : "invoice";
-    const net = netOf(b.network === "arc-mainnet" ? "arc-mainnet" : "arc-testnet");
+    if (b.network !== undefined && !Object.hasOwn(NETWORKS, String(b.network))) throw bad("Unknown network");
+    const net = netOf(b.network);
     const contract = this.contractFor(net);
     const sui = this.suiFor(net);
     const issuerP = party(b.issuer, "Your business", true)!;
@@ -363,7 +373,7 @@ export class Ledger extends DurableObject<Env> {
       reusable: kind === "link" && !!b.reusable,
       issueDate: now.toISOString().slice(0, 10), dueDate,
       notes: str(b.notes, 1200, "Notes"), terms: str(b.terms, 600, "Terms"),
-      settlement: { network: net.id, chainId: net.chainId, contract, payee: getAddress(payee), method: "VellumSettlement.pay(bytes32,address,string)" },
+      settlement: { network: net.id, chainId: net.chainId, contract, payee: getAddress(payee), ...(net.token ? { token: net.token.address } : {}), method: payMethod(net) },
       storage: { network: STORAGE[sui].walrusNetwork, via: "morse", publication: publicationFor(this.env, sui).publicationId, collection: "invoices" },
       createdAt: now.toISOString(),
     };
@@ -404,7 +414,7 @@ export class Ledger extends DurableObject<Env> {
     if (r.status === "void" || r.status === "paid") return r;
     if (Date.now() - r.lastScan < 12_000) return r;
     try {
-      const { payments, scannedTo } = await scanPayments(this.netFor(r), r.doc.settlement.contract, r.invoiceId, r.payee, BigInt(r.scannedTo) + 1n, 6);
+      const { payments, scannedTo } = await scanPayments(this.netFor(r), r.doc.settlement.contract, r.invoiceId, r.payee, BigInt(r.scannedTo) + 1n, this.netFor(r).token ? 12 : 6);
       const fresh = this.get(r.code)!;
       fresh.scannedTo = scannedTo.toString();
       fresh.lastScan = Date.now();
@@ -443,7 +453,7 @@ export class Ledger extends DurableObject<Env> {
       status: r.status,
       paidTotal: fmt18(r.paidWei),
       payments: fresh.map((p) => ({ ...p, explorer: `${net.explorer}/tx/${p.txHash}` })),
-      settlement: { network: net.id, chainId: net.chainId, contract: r.doc.settlement.contract, event: "InvoicePaid(bytes32,address,address,uint256,string)" },
+      settlement: { network: net.id, chainId: net.chainId, contract: r.doc.settlement.contract, event: paidEvent(net) },
       issuedAt: new Date().toISOString(),
     };
     const bytes = enc.encode(JSON.stringify(receipt, null, 2));
@@ -577,7 +587,7 @@ export class Ledger extends DurableObject<Env> {
         link: `${st.aggregator}/v1/blobs/${rev.blob.blobId}`,
       });
     }
-    // 3. Payments on Arc
+    // 3. Payments on the settlement network
     const net = this.netFor(r);
     for (const p of r.payments) {
       try {

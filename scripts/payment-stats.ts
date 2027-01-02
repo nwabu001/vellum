@@ -7,7 +7,7 @@
 //   3. compares it with the live root from eth_getProof.
 // Every payment changes storage for good, so equal roots mean the list is complete. Otherwise the run fails.
 import { decodeEventLog, encodeAbiParameters, formatUnits, hexToBytes, keccak256, toHex, toRlp, type Hex } from "viem";
-import { NETWORKS, INVOICE_PAID, INVOICE_PAID_TOPIC, type Net } from "../src/server/arc";
+import { NETWORKS, INVOICE_PAID, paidTopic, type Net } from "../src/server/arc";
 
 const CONTRACT = "0x9040e113520C65628d15eC271155eA0895F4b23c";
 // The mainnet explorer has no open API: add new mainnet payment transactions here or on the command line.
@@ -77,7 +77,7 @@ async function testnetTxs(): Promise<string[]> {
 async function stats(net: Net, txs: string[]) {
   const receipts = await Promise.all([...new Set(txs.map((t) => t.toLowerCase()))].map((t) => call(net, "eth_getTransactionReceipt", [t])));
   const paid = receipts.flatMap((r: any) => r.logs
-    .filter((l: any) => l.address.toLowerCase() === CONTRACT.toLowerCase() && l.topics[0] === INVOICE_PAID_TOPIC)
+    .filter((l: any) => l.address.toLowerCase() === CONTRACT.toLowerCase() && l.topics[0] === paidTopic(net))
     .map((l: any) => ({ ...(decodeEventLog({ abi: [INVOICE_PAID], data: l.data, topics: l.topics }) as any).args, tx: r.transactionHash, block: Number(r.blockNumber) })))
     .sort((a: any, b: any) => a.block - b.block);
 

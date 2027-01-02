@@ -1,28 +1,44 @@
-// Arc reads (testnet and mainnet): settlement verification for Vellum invoices.
+// Chain reads for every settlement network: payment detection and verification for Vellum invoices.
 import { decodeEventLog, keccak256, toHex, parseAbiItem, formatUnits, getAddress, type Hex } from "viem";
 
-export type NetworkId = "arc-testnet" | "arc-mainnet";
-export interface Net { id: NetworkId; name: string; chainId: number; rpc: string[]; explorer: string; testnet: boolean }
+export type NetworkId = "arc-testnet" | "arc-mainnet" | "avalanche-fuji";
+/** USDC as an ERC-20 token. Absent on Arc, where USDC is the native currency (18 decimals). */
+export interface Token { address: string; decimals: number; name: string; version: string }
+export interface Net { id: NetworkId; name: string; chainId: number; rpc: string[]; explorer: string; testnet: boolean; native: { name: string; symbol: string; decimals: number }; token?: Token; logRange: bigint }
+
+const USDC_NATIVE = { name: "USDC", symbol: "USDC", decimals: 18 };
 
 export const NETWORKS: Record<NetworkId, Net> = {
   "arc-testnet": {
-    id: "arc-testnet", name: "Arc Testnet", chainId: 5042002, testnet: true,
+    id: "arc-testnet", name: "Arc Testnet", chainId: 5042002, testnet: true, native: USDC_NATIVE, logRange: 9999n,
     rpc: ["https://rpc.testnet.arc.io", "https://rpc.drpc.testnet.arc.io", "https://rpc.blockdaemon.testnet.arc.io"],
     explorer: "https://explorer.testnet.arc.io",
   },
   "arc-mainnet": {
-    id: "arc-mainnet", name: "Arc Mainnet", chainId: 5042, testnet: false,
+    id: "arc-mainnet", name: "Arc Mainnet", chainId: 5042, testnet: false, native: USDC_NATIVE, logRange: 9999n,
     rpc: ["https://rpc.mainnet.arc.io", "https://rpc.drpc.mainnet.arc.io", "https://rpc.blockdaemon.mainnet.arc.io", "https://rpc.quicknode.mainnet.arc.io"],
     explorer: "https://explorer.arc.io",
   },
+  "avalanche-fuji": {
+    id: "avalanche-fuji", name: "Avalanche Fuji", chainId: 43113, testnet: true,
+    native: { name: "Avalanche", symbol: "AVAX", decimals: 18 }, logRange: 2000n,
+    token: { address: "0x5425890298aed601595a70AB815c96711a31Bc65", decimals: 6, name: "USD Coin", version: "2" },
+    rpc: ["https://api.avax-test.network/ext/bc/C/rpc", "https://avalanche-fuji-c-chain-rpc.publicnode.com"],
+    explorer: "https://build.avax.network/explorer/fuji/c-chain",
+  },
 };
 export const netOf = (id?: string): Net => NETWORKS[(id as NetworkId)] || NETWORKS["arc-testnet"];
-const MAX_LOG_RANGE = 9999n;
 
 export const INVOICE_PAID = parseAbiItem(
   "event InvoicePaid(bytes32 indexed invoiceId, address indexed payer, address indexed payee, uint256 amount, string walrusBlobId)",
 );
-export const INVOICE_PAID_TOPIC = keccak256(toHex("InvoicePaid(bytes32,address,address,uint256,string)"));
+/** VellumSettlementToken also names the token it settled in. */
+export const INVOICE_PAID_TOKEN = parseAbiItem(
+  "event InvoicePaid(bytes32 indexed invoiceId, address indexed payer, address indexed payee, uint256 amount, string walrusBlobId, address token)",
+);
+export const paidEvent = (net: Net) => (net.token ? "InvoicePaid(bytes32,address,address,uint256,string,address)" : "InvoicePaid(bytes32,address,address,uint256,string)");
+export const payMethod = (net: Net) => (net.token ? "VellumSettlementToken.pay(bytes32,address,uint256,string)" : "VellumSettlement.pay(bytes32,address,string)");
+export const paidTopic = (net: Net) => keccak256(toHex(paidEvent(net)));
 
 export function invoiceIdOf(code: string): Hex {
   return keccak256(toHex(code));
@@ -61,22 +77,28 @@ export interface Payment {
   payer: string;
   payee: string;
   amount: string; // decimal USDC string
-  amountWei: string; // 18-dec native
+  amountWei: string; // always 18 decimals, whatever the chain uses, so totals compare across networks
+  amountUnits?: string; // on token networks: the amount exactly as the event has it
+  token?: string;
   walrusBlobId: string;
   timestamp?: number;
 }
 
-function toPayment(log: any): Payment | null {
+function toPayment(net: Net, log: any): Payment | null {
   try {
-    const d: any = decodeEventLog({ abi: [INVOICE_PAID], data: log.data, topics: log.topics });
+    const d: any = decodeEventLog({ abi: [net.token ? INVOICE_PAID_TOKEN : INVOICE_PAID], data: log.data, topics: log.topics });
+    if (net.token && d.args.token.toLowerCase() !== net.token.address.toLowerCase()) return null;
+    const amount: bigint = d.args.amount;
+    const wei = net.token ? amount * 10n ** BigInt(18 - net.token.decimals) : amount;
     return {
       txHash: log.transactionHash,
       blockNumber: Number(BigInt(log.blockNumber)),
       payer: getAddress(d.args.payer),
       payee: getAddress(d.args.payee),
-      amountWei: d.args.amount.toString(),
-      amount: formatUnits(d.args.amount, 18),
+      amountWei: wei.toString(),
+      amount: formatUnits(wei, 18),
       walrusBlobId: d.args.walrusBlobId,
+      ...(net.token ? { amountUnits: amount.toString(), token: getAddress(d.args.token) } : {}),
     };
   } catch {
     return null;
@@ -91,14 +113,14 @@ export async function paymentsInTx(net: Net, contract: string, txHash: string, i
   const out: Payment[] = [];
   for (const log of receipt.logs || []) {
     if (log.address.toLowerCase() !== contract.toLowerCase()) continue;
-    if (log.topics?.[0]?.toLowerCase() !== INVOICE_PAID_TOPIC.toLowerCase()) continue;
-    const p = toPayment(log);
+    if (log.topics?.[0]?.toLowerCase() !== paidTopic(net)) continue;
+    const p = toPayment(net, log);
     if (p && log.topics[1].toLowerCase() === invoiceId.toLowerCase() && p.payee.toLowerCase() === payee.toLowerCase()) out.push(p);
   }
   return out;
 }
 
-/** Scan logs in ranges (Arc caps getLogs at 10k blocks). Returns payments and the last scanned block. */
+/** Scan logs in ranges (each network caps how many blocks one getLogs may cover). Returns payments and the last scanned block. */
 export async function scanPayments(net: Net, contract: string, invoiceId: Hex, payee: string, from: bigint, maxChunks = 8) {
   const latest = await blockNumber(net);
   const payeeTopic = ("0x" + payee.toLowerCase().replace(/^0x/, "").padStart(64, "0")) as Hex;
@@ -106,12 +128,12 @@ export async function scanPayments(net: Net, contract: string, invoiceId: Hex, p
   let cursor = from;
   let chunks = 0;
   while (cursor <= latest && chunks < maxChunks) {
-    const to = cursor + MAX_LOG_RANGE - 1n > latest ? latest : cursor + MAX_LOG_RANGE - 1n;
+    const to = cursor + net.logRange - 1n > latest ? latest : cursor + net.logRange - 1n;
     const logs: any[] = await rpc(net, "eth_getLogs", [
-      { address: contract, fromBlock: toHex(cursor), toBlock: toHex(to), topics: [INVOICE_PAID_TOPIC, invoiceId, null, payeeTopic] },
+      { address: contract, fromBlock: toHex(cursor), toBlock: toHex(to), topics: [paidTopic(net), invoiceId, null, payeeTopic] },
     ]);
     for (const l of logs) {
-      const p = toPayment(l);
+      const p = toPayment(net, l);
       if (p) payments.push(p);
     }
     cursor = to + 1n;

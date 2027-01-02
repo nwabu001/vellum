@@ -1,7 +1,7 @@
 // Vellum front end: router, shell and pages.
 import qrcode from "qrcode-generator";
 import { esc, $, $$, money, short, shortId, date, ago, toast, copy, avatar, icon, statusOf } from "./util";
-import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, ensureArc, netFor, type Config } from "./chain";
+import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, canPayFees, ensureNetwork, netFor, type Config } from "./chain";
 import { paper } from "./doc";
 
 const app = document.getElementById("app")!;
@@ -342,7 +342,7 @@ async function editor() {
           <div class="field"><label>Email <small>optional</small></label><input name="issuer.email" value="${esc(st.issuer.email)}" placeholder="billing@studio.com" maxlength="160"></div></div>
           <div class="grid2"><div class="field"><label>Address <small>optional</small></label><input name="issuer.address" value="${esc(st.issuer.address)}" placeholder="City, Country" maxlength="400"></div>
           <div class="field"><label>Tax ID <small>optional</small></label><input name="issuer.taxId" value="${esc(st.issuer.taxId)}" maxlength="60"></div></div>
-          <div class="field"><label>Payout wallet on Arc</label><input name="payee" class="mono" value="${esc(st.payee)}" maxlength="42"><span class="hint">Payments go straight to this address. It defaults to the wallet you signed in with.</span></div>
+          <div class="field"><label>Payout wallet</label><input name="payee" class="mono" value="${esc(st.payee)}" maxlength="42"><span class="hint">Payments go straight to this address on the network you chose. It defaults to the wallet you signed in with.</span></div>
         </div>
         <div class="form-sec" id="client-sec"><h3>${kind0 === "link" ? "Customer <small style='text-transform:none;letter-spacing:0;font-weight:500' class='faint'>optional</small>" : "Bill to"}</h3>
           <div class="grid2"><div class="field"><label>Client name</label><input name="client.name" placeholder="Halden & Co." maxlength="120"></div>
@@ -480,7 +480,7 @@ async function invoicePage({ code }: Record<string, string>) {
 
   const net = netFor(cfg, inv.network);
   // Where this invoice's documents live (records made before mainnet storage are on testnet).
-  const store = inv.doc.storage?.network === "walrus-mainnet" ? cfg.networks["arc-mainnet"].storage : { aggregator: cfg.aggregator, suiscan: cfg.suiscan };
+  const store = inv.doc.storage?.network === "walrus-mainnet" && cfg.networks["arc-mainnet"] ? cfg.networks["arc-mainnet"].storage : { aggregator: cfg.aggregator, suiscan: cfg.suiscan };
   const draw = () => {
     const st = statusOf(inv);
     const remaining = Math.max(0, Number(inv.total) - Number(inv.paid));
@@ -515,7 +515,7 @@ async function invoicePage({ code }: Record<string, string>) {
               </div>
               <button class="btn lg block" id="pay">${connected() ? `Pay ${money(payAmount)} USDC` : `${icon.wallet(18)}Connect wallet to pay`}</button>
               <div id="pay-msg" style="margin-top:12px"></div>
-              <p class="faint" style="font-size:12px;margin:14px 0 0;text-align:center">One transaction on ${esc(net.name)}. Funds go directly to the payee.${net.testnet ? ` Need test USDC? <a href="https://faucet.circle.com" target="_blank" rel="noopener" class="linkish">faucet.circle.com</a>` : ""}</p>`
+              <p class="faint" style="font-size:12px;margin:14px 0 0;text-align:center">${net.token ? "One signature and one transaction" : "One transaction"} on ${esc(net.name)}. Funds go directly to the payee.${net.testnet ? ` Need test USDC? <a href="https://faucet.circle.com" target="_blank" rel="noopener" class="linkish">faucet.circle.com</a>` : ""}</p>`
             : inv.status === "paid" ? `
               <div style="display:flex;gap:12px;align-items:center"><span style="width:44px;height:44px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;flex:none">${icon.check(22)}</span><div><b style="font-size:17px">Paid in full</b><div class="muted" style="font-size:13px">${money(inv.paid)} USDC settled on ${esc(net.name)}</div></div></div>
               ${lastPaidTx ? `<div class="note ok" style="margin-top:16px">${icon.check(16)}<span>Thank you. Your payment is confirmed and a receipt is being sealed on Walrus.</span></div>` : ""}`
@@ -531,7 +531,7 @@ async function invoicePage({ code }: Record<string, string>) {
                 ${r.morse ? ` · <a href="${store.suiscan}/tx/${r.morse.digest}" target="_blank" rel="noopener" class="mono">Sui ${shortId(r.morse.digest)}</a>` : ""}
                 ${i === 0 && inv.morse.state === "error" ? `<small style="color:var(--red)">Anchoring failed: ${esc(inv.morse.error)}</small>` : ""}
               </div>`).join("")}
-              ${inv.payments.map((p: any) => `<div class="tl"><b>${money(p.amount)} USDC paid</b><small>${p.timestamp ? date(p.timestamp * 1000, true) : ""} · from <span class="mono">${short(p.payer)}</span></small><a href="${net.explorer}/tx/${p.txHash}" target="_blank" rel="noopener" class="mono">Arc ${shortId(p.txHash)}</a></div>`).join("")}
+              ${inv.payments.map((p: any) => `<div class="tl"><b>${money(p.amount)} USDC paid</b><small>${p.timestamp ? date(p.timestamp * 1000, true) : ""} · from <span class="mono">${short(p.payer)}</span></small><a href="${net.explorer}/tx/${p.txHash}" target="_blank" rel="noopener" class="mono">${esc(net.name)} ${shortId(p.txHash)}</a></div>`).join("")}
             </div>
             <div style="margin-top:16px">
               <div class="kv"><span>Invoice ID</span><span class="mono" title="${inv.invoiceId}">${shortId(inv.invoiceId)}</span></div>
@@ -576,21 +576,27 @@ async function invoicePage({ code }: Record<string, string>) {
       step(1, "done"); step(2, "on");
       const who = connected()!;
       const bal = await usdcBalance(net, who).catch(() => null);
-      if (bal !== null && Number(bal) < Number(amount) + 0.01) {
-        msg(`<div class="note warn">${icon.alert(16)}<span>This wallet has ${money(bal)} USDC on ${esc(net.name)}. ${net.testnet ? `Get test USDC at <a href="https://faucet.circle.com" target="_blank" rel="noopener">faucet.circle.com</a> (choose Arc Testnet), then try again.` : "Add USDC on Arc Mainnet to this wallet, then try again."}</span></div>`);
+      if (bal !== null && Number(bal) < Number(amount) + (net.token ? 0 : 0.01)) {
+        msg(`<div class="note warn">${icon.alert(16)}<span>This wallet has ${money(bal)} USDC on ${esc(net.name)}. ${net.testnet ? `Get test USDC at <a href="https://faucet.circle.com" target="_blank" rel="noopener">faucet.circle.com</a> (choose ${esc(net.name)}), then try again.` : `Add USDC on ${esc(net.name)} to this wallet, then try again.`}</span></div>`);
+        btn.disabled = false; btn.textContent = `Pay ${money(amount)} USDC`;
+        return;
+      }
+      if (!(await canPayFees(net, who).catch(() => true))) {
+        const coin = esc(net.native.symbol);
+        msg(`<div class="note warn">${icon.alert(16)}<span>This wallet needs a little ${coin} on ${esc(net.name)} for the network fee. ${net.testnet ? `Get free test ${coin} at <a href="https://core.app/tools/testnet-faucet/" target="_blank" rel="noopener">core.app</a>, then try again.` : "Add some, then try again."}</span></div>`);
         btn.disabled = false; btn.textContent = `Pay ${money(amount)} USDC`;
         return;
       }
       msg("");
       btn.innerHTML = `<span class="spin"></span>Approve ${esc(net.name)} in your wallet…`;
       msg(`<div class="note info">${icon.wallet(16)}<span>If your wallet asks to add or switch to ${esc(net.name)}, approve it. Then confirm the payment.</span></div>`);
-      await ensureArc(net);
-      msg("");
+      await ensureNetwork(net);
+      msg(net.token ? `<div class="note info">${icon.wallet(16)}<span>Your wallet asks twice: first to sign for ${money(amount)} USDC, which is free, then to send the payment.</span></div>` : "");
       btn.innerHTML = `<span class="spin"></span>Confirm in your wallet…`;
       step(2, "run");
       const hash = await payInvoice(net, { invoiceId: inv.invoiceId, payee: inv.payee, blobId: inv.revisions[0].blob.blobId, amount });
-      btn.innerHTML = `<span class="spin"></span>Settling on Arc…`;
-      msg(`<div class="note info">${icon.clock(16)}<span>Submitted. <a href="${net.explorer}/tx/${hash}" target="_blank" rel="noopener">View on Arc explorer</a></span></div>`);
+      btn.innerHTML = `<span class="spin"></span>Settling on ${esc(net.name)}…`;
+      msg(`<div class="note info">${icon.clock(16)}<span>Submitted. <a href="${net.explorer}/tx/${hash}" target="_blank" rel="noopener">View on the explorer</a></span></div>`);
       await waitForReceipt(net, hash);
       step(2, "done"); step(3, "run");
       btn.innerHTML = `<span class="spin"></span>Sealing receipt on Walrus…`;
@@ -598,7 +604,7 @@ async function invoicePage({ code }: Record<string, string>) {
       lastPaidTx = hash;
       toast("Payment confirmed. Receipt sealed on Walrus");
       draw();
-      if (inv.doc.reusable) msg(`<div class="note ok">${icon.check(16)}<span>Payment received. <a href="${net.explorer}/tx/${hash}" target="_blank" rel="noopener">Arc transaction</a> · receipt added to the record.</span></div>`);
+      if (inv.doc.reusable) msg(`<div class="note ok">${icon.check(16)}<span>Payment received. <a href="${net.explorer}/tx/${hash}" target="_blank" rel="noopener">View transaction</a> · receipt added to the record.</span></div>`);
     } catch (e: any) {
       walletError(e);
       btn.disabled = false;
@@ -628,7 +634,7 @@ async function verifyPage({ code }: Record<string, string>) {
     <div class="verify-hero">
       <span class="eyebrow">Independent verification</span>
       <h1>Check a document against the chain.</h1>
-      <p class="muted" style="max-width:560px;margin:0 auto">Vellum re-reads the Morse entry from Sui, downloads every revision from Walrus and hashes it, and re-checks each payment on Arc. The result doesn't depend on Vellum's own records.</p>
+      <p class="muted" style="max-width:560px;margin:0 auto">Vellum re-reads the Morse entry from Sui, downloads every revision from Walrus and hashes it, and re-checks each payment on the network it settled on. The result doesn't depend on Vellum's own records.</p>
       <form class="verify-form" id="vf"><input class="input" id="vc" placeholder="VLM-XXXX-XXXX" value="${esc(code || "")}" maxlength="13" spellcheck="false"><button class="btn lg">Verify</button></form>
     </div>
     <div id="vres"></div>
@@ -641,10 +647,10 @@ async function verifyPage({ code }: Record<string, string>) {
   });
   if (!code) return;
   const res = $("#vres")!;
-  res.innerHTML = `<div class="card checks"><div class="verdict"><div class="seal" style="background:var(--paper-2)"><span class="spin" style="width:22px;height:22px;border:2px solid var(--muted);border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite"></span></div><div><h3>Verifying ${esc(code)}…</h3><span class="muted" style="font-size:13px">Reading Sui, Walrus and Arc</span></div></div></div>`;
+  res.innerHTML = `<div class="card checks"><div class="verdict"><div class="seal" style="background:var(--paper-2)"><span class="spin" style="width:22px;height:22px;border:2px solid var(--muted);border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite"></span></div><div><h3>Verifying ${esc(code)}…</h3><span class="muted" style="font-size:13px">Reading Sui, Walrus and the settlement network</span></div></div></div>`;
   try {
     const [v, inv] = await Promise.all([api(`/api/verify/${code}`), api(`/api/invoices/${code}?sync=0`)]);
-    const seal = v.verdict === "verified" ? ["var(--green-soft)", "var(--green)", icon.shield(26), "Verified", "Every revision matches its hash on Walrus and its Morse entry on Sui, and every payment checks out on Arc."]
+    const seal = v.verdict === "verified" ? ["var(--green-soft)", "var(--green)", icon.shield(26), "Verified", "Every revision matches its hash on Walrus and its Morse entry on Sui, and every payment checks out onchain."]
       : v.verdict === "pending" ? ["var(--amber-soft)", "var(--amber)", icon.clock(26), "Verification pending", "Some records are still being anchored. Check again in a few seconds."]
       : ["var(--red-soft)", "var(--red)", icon.alert(26), "Verification failed", "At least one check didn't match. See the details below."];
     res.innerHTML = `<div class="card checks">

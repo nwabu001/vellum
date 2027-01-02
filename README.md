@@ -28,6 +28,7 @@ Each side references the other. The Arc payment event carries the Walrus blob ID
 | **Invoices** | Parties, line items, quantities, discount, tax, due date, notes and terms. Totals are computed server-side in integer micro-USDC. |
 | **Payment links** | One-off or **reusable** links (products, tickets, deposits, donations). Each payment gets its own receipt revision. |
 | **One-transaction settlement** | `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` takes native USDC and forwards it to the payee in the same call. |
+| **Token settlement (Avalanche, in progress)** | `VellumSettlementToken` does the same job where USDC is an ERC-20 token. The payer signs a permit for the exact amount and sends one transaction. Built and tested against Circle's test USDC; not deployed yet. |
 | **Partial payments** | Balance tracking. The invoice closes automatically when it is paid in full. |
 | **Receipts on Walrus** | Every confirmed payment produces a receipt JSON. It is uploaded to Walrus and appended as a Morse revision. |
 | **Voids that don't erase** | Voiding appends a void notice, and the original stays on record. |
@@ -102,10 +103,10 @@ flowchart LR
 ## Repository
 
 ```
-contracts/            Foundry project: VellumSettlement.sol + tests
+contracts/            Foundry project: VellumSettlement.sol (Arc), VellumSettlementToken.sol (ERC-20 USDC) + tests
 src/server/worker.ts  Worker entry + Ledger Durable Object (API, index, anchoring queue, verifier)
 src/server/morse.ts   Morse SDK + Walrus publisher integration
-src/server/arc.ts     Arc RPC: receipts, chunked log scans, event decoding
+src/server/arc.ts     Networks and their RPC: receipts, chunked log scans, event decoding
 src/web/              Front end (TypeScript, no framework): router, wallet, documents, pages
 public/               HTML shell, styles, logo, social image
 pages/                Cloudflare Pages site: serves the front end, forwards /api/* to the Worker
@@ -129,15 +130,21 @@ bash scripts/build.sh && wrangler deploy
 rm -rf pages/dist && cp -r dist pages/dist && (cd pages && wrangler pages deploy --branch main)
 bun scripts/e2e.ts create                     # sign in + create an invoice against the API
 bun scripts/e2e.ts pay VLM-XXXX-XXXX          # pay it on Arc and settle
+bun scripts/deploy-fuji.ts                    # deploy VellumSettlementToken to Avalanche Fuji (key: "fujiKey" in .secrets.json)
 bun scripts/payment-stats.ts                  # count every payment on both networks, with a completeness proof
 ```
 
 ## Security notes
 
 * The settlement contract never holds funds. It forwards `msg.value` in the same call, has a reentrancy lock, and reverts if the payee rejects the transfer.
+* The token contract moves USDC from payer to payee directly and never holds a balance. Permits cover the exact amount, and only the payer who signed one can spend it.
 * Settlement is counted only from `InvoicePaid` events emitted by the configured contract, filtered by `invoiceId` and `payee`. Payments sent to any other address do not count towards an invoice.
 * Sessions are HMAC-signed and come from a one-time nonce message signed by the wallet.
 * Invoices are immutable once sealed. Changes are new revisions.
+
+### Adding a network
+
+Add it to `NETWORKS` in `src/server/arc.ts` and its display name in `src/web/doc.ts`, deploy the matching contract, and map its address in `contractOn` in `src/server/worker.ts`. A network with no contract address stays switched off. `scripts/token-flow.ts` runs the whole payment path against a local copy of Avalanche Fuji.
 
 ## License
 
