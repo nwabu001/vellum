@@ -28,7 +28,7 @@ Each side references the other. The Arc payment event carries the Walrus blob ID
 | **Invoices** | Parties, line items, quantities, discount, tax, due date, notes and terms. Totals are computed server-side in integer micro-USDC. |
 | **Payment links** | One-off or **reusable** links (products, tickets, deposits, donations). Each payment gets its own receipt revision. |
 | **One-transaction settlement** | `VellumSettlement.pay(invoiceId, payee, walrusBlobId)` takes native USDC and forwards it to the payee in the same call. |
-| **Token settlement (Avalanche, in progress)** | `VellumSettlementToken` does the same job where USDC is an ERC-20 token. The payer signs a permit for the exact amount and sends one transaction. Built and tested against Circle's test USDC; not deployed yet. |
+| **Token settlement (Avalanche Fuji)** | `VellumSettlementToken` does the same job where USDC is an ERC-20 token. The payer signs a permit for the exact amount and sends one transaction. |
 | **Partial payments** | Balance tracking. The invoice closes automatically when it is paid in full. |
 | **Receipts on Walrus** | Every confirmed payment produces a receipt JSON. It is uploaded to Walrus and appended as a Morse revision. |
 | **Voids that don't erase** | Voiding appends a void notice, and the original stays on record. |
@@ -93,6 +93,7 @@ flowchart LR
 | App | https://getvellum.pages.dev (Cloudflare Pages; `/api/*` goes to the Worker through a service binding) |
 | VellumSettlement (Arc Mainnet, chain 5042, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
 | VellumSettlement (Arc Testnet, chain 5042002, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.testnet.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
+| VellumSettlementToken (Avalanche Fuji testnet, chain 43113, source verified) | [`0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d`](https://build.avax.network/explorer/fuji/c-chain/address/0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d) |
 | First mainnet invoice (paid, verified) | [VLM-ABMV-FW78](https://getvellum.pages.dev/i/VLM-ABMV-FW78), [tx](https://explorer.arc.io/tx/0xd182c4527a419579771af7ec49da13a3a399bbd1f2aac4ab8f1032a95f60ef65) |
 | Morse publication "Vellum Ledger" (Sui mainnet, for Arc Mainnet invoices) | [`0x27249cc0…6dc2d9`](https://suiscan.xyz/mainnet/object/0x27249cc091b09d3e704f47bbeb044319ac07bb95f770f7ce14ae0ee2836dc2d9), collection `invoices` |
 | Morse publication "Vellum Ledger" (Sui testnet) | [`0xf49bfa3d…bcb1cd`](https://suiscan.xyz/testnet/object/0xf49bfa3dd1ed701281ff222d108501b34e48ee0f49d8025b990105dcfcbcb1cd), collection `invoices` |
@@ -131,7 +132,8 @@ rm -rf pages/dist && cp -r dist pages/dist && (cd pages && wrangler pages deploy
 bun scripts/e2e.ts create                     # sign in + create an invoice against the API
 bun scripts/e2e.ts pay VLM-XXXX-XXXX          # pay it on Arc and settle
 bun scripts/deploy-fuji.ts                    # deploy VellumSettlementToken to Avalanche Fuji (key: "fujiKey" in .secrets.json)
-bun scripts/payment-stats.ts                  # count every payment on both networks, with a completeness proof
+bun scripts/fuji-e2e.ts                       # create, pay and verify an invoice on Avalanche Fuji
+bun scripts/payment-stats.ts                  # count every Arc payment on both networks, with a completeness proof
 ```
 
 ## Security notes
