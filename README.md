@@ -94,6 +94,7 @@ flowchart LR
 | VellumSettlement (Arc Mainnet, chain 5042, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
 | VellumSettlement (Arc Testnet, chain 5042002, source verified) | [`0x9040e113520C65628d15eC271155eA0895F4b23c`](https://explorer.testnet.arc.io/address/0x9040e113520C65628d15eC271155eA0895F4b23c) |
 | VellumSettlementToken (Avalanche Fuji testnet, chain 43113, source verified) | [`0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d`](https://build.avax.network/explorer/fuji/c-chain/address/0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d) |
+| First Avalanche Fuji invoice (test USDC, paid in two parts, verified) | [VLM-0F5H-PX61](https://getvellum.pages.dev/verify/VLM-0F5H-PX61) |
 | First mainnet invoice (paid, verified) | [VLM-ABMV-FW78](https://getvellum.pages.dev/i/VLM-ABMV-FW78), [tx](https://explorer.arc.io/tx/0xd182c4527a419579771af7ec49da13a3a399bbd1f2aac4ab8f1032a95f60ef65) |
 | Morse publication "Vellum Ledger" (Sui mainnet, for Arc Mainnet invoices) | [`0x27249cc0…6dc2d9`](https://suiscan.xyz/mainnet/object/0x27249cc091b09d3e704f47bbeb044319ac07bb95f770f7ce14ae0ee2836dc2d9), collection `invoices` |
 | Morse publication "Vellum Ledger" (Sui testnet) | [`0xf49bfa3d…bcb1cd`](https://suiscan.xyz/testnet/object/0xf49bfa3dd1ed701281ff222d108501b34e48ee0f49d8025b990105dcfcbcb1cd), collection `invoices` |
