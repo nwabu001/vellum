@@ -19,6 +19,7 @@
     "@mysten/sui": "2.38.0",
     "@mysten/walrus": "1.2.37",
     "qrcode-generator": "^2.0.4",
+    "starknet": "11.14.2",
     "viem": "^2.58.10"
   }
 }
