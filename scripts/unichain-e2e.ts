@@ -2,6 +2,7 @@
 // rest in USDC with the real front-end payment code, settles it and runs the verifier. Uses only test funds ("fujiKey" in .secrets.json).
 //   bun scripts/unichain-e2e.ts
 // BASE points at another deployment, RPC at a local fork of Unichain Sepolia.
+// CODE finishes an invoice whose first payment is already in.
 import { createPublicClient, createWalletClient, formatEther, http, keccak256, toHex, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { unichainSepolia } from "viem/chains";
@@ -43,7 +44,7 @@ const { message } = await api("/api/auth/nonce", { address: payer.address });
 const { token } = await api("/api/auth/verify", { address: payer.address, message, signature: await payer.signMessage({ message }) });
 const bad = await api("/api/invoices", { network: "nope" }, token).catch((e) => String(e));
 check("an unknown network is refused", /Unknown network/.test(bad), bad);
-const inv = await api("/api/invoices", {
+const inv = process.env.CODE ? await api(`/api/invoices/${process.env.CODE}`) : await api("/api/invoices", {
   network: net.id, kind: "invoice", title: "Unichain Sepolia test invoice",
   issuer: { name: "Nsol Studio" }, client: { name: "Test payment (own wallet)" },
   items: [{ description: "End-to-end test, test USDC only", quantity: "1", unitPrice: "1" }],
@@ -53,7 +54,7 @@ check("the sealed document names Unichain Sepolia, the contract and the token", 
 
 await web.connect(async (l) => l[0]!);
 let status = "open", paid = "0";
-for (const swap of [true, false]) {
+for (const swap of process.env.CODE ? [false] : [true, false]) {
   // The wallet pays itself, so the USDC bought in the first payment funds the second.
   const amount = "0.50", before = swap ? await pub.getBalance({ address: payer.address }) : 0n;
   const hash = await (swap ? web.payWithSwap : web.payInvoice)({ ...cfg, rpc: RPC }, { invoiceId: inv.invoiceId, payee: inv.payee, blobId: inv.revisions[0].blob.blobId, amount });
@@ -64,7 +65,11 @@ for (const swap of [true, false]) {
     const spent = BigInt(log.data.slice(0, 66)), got = BigInt("0x" + log.data.slice(66));
     check(`the payee got exactly 0.50 USDC for ${formatEther(spent)} ETH`, got === 500000n && spent > 0n && spent <= tx.value, [spent, got].map(String));
     const fee = r.gasUsed * r.effectiveGasPrice + BigInt((r as any).l1Fee ?? 0);
-    const gone = before - (await pub.getBalance({ address: payer.address, blockNumber: r.blockNumber }));
+    const after = () => pub.getBalance({ address: payer.address, blockNumber: r.blockNumber });
+    // The public RPC is several servers, and some lag a new block by a few seconds.
+    let left: bigint | undefined;
+    for (let i = 0; left === undefined; i++) left = await after().catch(async (e) => { if (i >= 10) throw e; await Bun.sleep(1500); return undefined; });
+    const gone = before - left;
     check("the ETH not needed came straight back", gone >= spent + fee && gone < tx.value + fee, [gone, spent, fee, tx.value].map(String));
   }
   ({ status, paid } = await api(`/api/invoices/${inv.code}/settle`, { txHash: hash }));
