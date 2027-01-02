@@ -145,6 +145,23 @@ bun scripts/payment-stats.ts                  # count every Arc payment on both 
 * Sessions are HMAC-signed and come from a one-time nonce message signed by the wallet.
 * Invoices are immutable once sealed. Changes are new revisions.
 
+### Pay in ETH, get exact USDC (Uniswap v4, testnet)
+
+On Unichain Sepolia a client can pay an invoice in ETH. Uniswap v4 swaps it, the payee receives the exact USDC on the invoice, and any ETH not needed goes back to the payer, all in one transaction. The contract keeps nothing.
+
+The two pieces are written so other apps can reuse them:
+
+* [`contracts/src/VellumSettlementUniswap.sol`](contracts/src/VellumSettlementUniswap.sol): `payWithSwap` takes ETH or an ERC-20, asks a v4 pool for an exact output, and sends it from the pool straight to the payee. It reverts if the pool can't fill the whole amount or the cost passes the payer's limit. Only pools without hooks are accepted.
+* [`src/web/uniswap.ts`](src/web/uniswap.ts): finds the cheapest pool with Uniswap's quoter and builds the transaction. It needs only [viem](https://viem.sh) and a JSON-RPC function.
+
+Limits today: one pool per payment (no multi-hop routes), ETH only in Vellum's own pay page, and no outside review yet.
+
+```sh
+cd contracts && UNICHAIN_RPC=https://sepolia.unichain.org forge test   # against the real Uniswap v4 contracts
+bun test src                                                           # the TypeScript part
+bun scripts/unichain-e2e.ts                                            # a whole invoice, with test funds
+```
+
 ### Adding a network
 
 Add it to `NETWORKS` in `src/server/arc.ts` and its display name in `src/web/doc.ts`, deploy the matching contract, and map its address in `contractOn` in `src/server/worker.ts`. A network with no contract address stays switched off. `scripts/token-flow.ts` runs the whole payment path against a local copy of Avalanche Fuji.

@@ -18,6 +18,7 @@ export interface Env {
   SETTLEMENT_CONTRACT: string;
   SETTLEMENT_CONTRACT_MAINNET?: string;
   SETTLEMENT_CONTRACT_FUJI?: string;
+  SETTLEMENT_CONTRACT_UNICHAIN_SEPOLIA?: string;
 }
 
 // ---------------------------------------------------------------- types
@@ -162,6 +163,7 @@ export class Ledger extends DurableObject<Env> {
       "arc-testnet": this.env.SETTLEMENT_CONTRACT,
       "arc-mainnet": this.env.SETTLEMENT_CONTRACT_MAINNET,
       "avalanche-fuji": this.env.SETTLEMENT_CONTRACT_FUJI,
+      "unichain-sepolia": this.env.SETTLEMENT_CONTRACT_UNICHAIN_SEPOLIA,
     }[net.id];
   }
   contractFor(net: Net): string {
@@ -301,7 +303,7 @@ export class Ledger extends DurableObject<Env> {
     for (const n of Object.values(NETWORKS)) {
       const contract = this.contractOn(n);
       const sui = this.suiFor(n);
-      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet, native: n.native, token: n.token,
+      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet, native: n.native, token: n.token, swap: n.swap, faucet: n.faucet,
         storage: { sui, aggregator: STORAGE[sui].aggregator, suiscan: STORAGE[sui].suiscan, publication: publicationFor(this.env, sui).publicationId, epochs: STORAGE[sui].epochs } };
     }
     return {

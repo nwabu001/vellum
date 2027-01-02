@@ -1,9 +1,10 @@
 // API client, session, and EIP-1193 wallet handling for every settlement network.
 import { encodeFunctionData, parseAbi, parseSignature, parseUnits, formatUnits, getAddress, type Hex } from "viem";
+import { quoteExactOutput, swapPayment, withMargin, type SwapNet } from "./uniswap";
 
 export interface Storage { sui: "testnet" | "mainnet"; aggregator: string; suiscan: string; publication: string; epochs: number }
 export interface Token { address: string; decimals: number; name: string; version: string }
-export interface Net { id: string; native: { name: string; symbol: string; decimals: number }; token?: Token; name: string; chainId: number; rpc: string; explorer: string; contract: string; testnet: boolean; storage: Storage }
+export interface Net { id: string; native: { name: string; symbol: string; decimals: number }; token?: Token; swap?: Omit<SwapNet, "token"> & { symbol: string; decimals: number }; faucet?: string; name: string; chainId: number; rpc: string; explorer: string; contract: string; testnet: boolean; storage: Storage }
 export interface Config { networks: Record<string, Net>; defaultNetwork: string; aggregator: string; suiscan: string; publication: string; signer: string; epochs: number }
 /** The network an invoice settles on (records made before mainnet support are testnet). */
 export const netFor = (c: Config, id?: string): Net => c.networks[id || "arc-testnet"] || c.networks["arc-testnet"];
@@ -202,6 +203,24 @@ export async function payInvoice(c: Net, inv: Bill): Promise<Hex> {
     if (accounts?.[0]) activeAddress = getAddress(accounts[0]);
     return send();
   }
+}
+
+/** The price of paying `amount` USDC in ETH through Uniswap, and the most it can cost after price moves. */
+export async function quoteSwap(c: Net, amount: string) {
+  const quote = await quoteExactOutput((m, p) => rpc(c, m, p), { ...c.swap!, token: c.token!.address }, parseUnits(amount, c.token!.decimals));
+  const max = withMargin(quote.amountIn);
+  return { quote, max, cost: formatUnits(quote.amountIn, c.swap!.decimals), maxCost: formatUnits(max, c.swap!.decimals) };
+}
+
+/** Pay in ETH: Uniswap delivers exact USDC to the payee and the unused ETH returns, in one transaction. */
+export async function payWithSwap(c: Net, inv: Bill): Promise<Hex> {
+  await ensureNetwork(c);
+  const from = getAddress(activeAddress!);
+  const { quote, max, maxCost } = await quoteSwap(c, inv.amount);
+  const balance = BigInt(await rpc(c, "eth_getBalance", [from, "latest"]));
+  if (balance <= max) throw new Error(`This wallet needs about ${Number(Number(maxCost).toPrecision(3))} ${c.swap!.symbol} plus the network fee on ${c.name}`);
+  const tx = swapPayment({ contract: c.contract, invoiceId: inv.invoiceId, payee: inv.payee, blobId: inv.blobId, amount: parseUnits(inv.amount, c.token!.decimals), quote, max, deadline: BigInt(Math.floor(Date.now() / 1000) + 20 * 60) });
+  return active.request({ method: "eth_sendTransaction", params: [{ from, to: tx.to, data: tx.data, value: "0x" + tx.value.toString(16) }] });
 }
 
 export async function waitForReceipt(c: Net, hash: string, timeoutMs = 90_000) {

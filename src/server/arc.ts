@@ -1,10 +1,12 @@
 // Chain reads for every settlement network: payment detection and verification for Vellum invoices.
 import { decodeEventLog, keccak256, toHex, parseAbiItem, formatUnits, getAddress, type Hex } from "viem";
 
-export type NetworkId = "arc-testnet" | "arc-mainnet" | "avalanche-fuji";
+export type NetworkId = "arc-testnet" | "arc-mainnet" | "avalanche-fuji" | "unichain-sepolia";
 /** USDC as an ERC-20 token. Absent on Arc, where USDC is the native currency (18 decimals). */
 export interface Token { address: string; decimals: number; name: string; version: string }
-export interface Net { id: NetworkId; name: string; chainId: number; rpc: string[]; explorer: string; testnet: boolean; native: { name: string; symbol: string; decimals: number }; token?: Token; logRange: bigint }
+/** Uniswap v4 pools that can turn the payer's ETH into the exact USDC owed. */
+export interface Swap { input: string; symbol: string; decimals: number; quoter: string; pools: { fee: number; tickSpacing: number }[] }
+export interface Net { id: NetworkId; name: string; chainId: number; rpc: string[]; explorer: string; testnet: boolean; native: { name: string; symbol: string; decimals: number }; token?: Token; swap?: Swap; faucet?: string; logRange: bigint }
 
 const USDC_NATIVE = { name: "USDC", symbol: "USDC", decimals: 18 };
 
@@ -26,6 +28,19 @@ export const NETWORKS: Record<NetworkId, Net> = {
     rpc: ["https://api.avax-test.network/ext/bc/C/rpc", "https://avalanche-fuji-c-chain-rpc.publicnode.com"],
     explorer: "https://build.avax.network/explorer/fuji/c-chain",
   },
+  "unichain-sepolia": {
+    id: "unichain-sepolia", name: "Unichain Sepolia", chainId: 1301, testnet: true,
+    native: { name: "Ether", symbol: "ETH", decimals: 18 }, logRange: 2000n,
+    token: { address: "0x31d0220469e10c4E71834a79b1f276d740d3768F", decimals: 6, name: "USDC", version: "2" },
+    swap: {
+      input: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18,
+      quoter: "0x56DCD40A3F2d466F48e7F48bDBE5Cc9B92Ae4472",
+      pools: [{ fee: 100, tickSpacing: 1 }, { fee: 500, tickSpacing: 10 }, { fee: 3000, tickSpacing: 60 }, { fee: 10000, tickSpacing: 200 }],
+    },
+    faucet: "https://developers.uniswap.org/docs/unichain/tools/faucets",
+    rpc: ["https://sepolia.unichain.org", "https://unichain-sepolia-rpc.publicnode.com"],
+    explorer: "https://sepolia.uniscan.xyz",
+  },
 };
 export const netOf = (id?: string): Net => NETWORKS[(id as NetworkId)] || NETWORKS["arc-testnet"];
 
@@ -37,7 +52,7 @@ export const INVOICE_PAID_TOKEN = parseAbiItem(
   "event InvoicePaid(bytes32 indexed invoiceId, address indexed payer, address indexed payee, uint256 amount, string walrusBlobId, address token)",
 );
 export const paidEvent = (net: Net) => (net.token ? "InvoicePaid(bytes32,address,address,uint256,string,address)" : "InvoicePaid(bytes32,address,address,uint256,string)");
-export const payMethod = (net: Net) => (net.token ? "VellumSettlementToken.pay(bytes32,address,uint256,string)" : "VellumSettlement.pay(bytes32,address,string)");
+export const payMethod = (net: Net) => (net.swap ? "VellumSettlementUniswap.pay(bytes32,address,uint256,string)" : net.token ? "VellumSettlementToken.pay(bytes32,address,uint256,string)" : "VellumSettlement.pay(bytes32,address,string)");
 export const paidTopic = (net: Net) => keccak256(toHex(paidEvent(net)));
 
 export function invoiceIdOf(code: string): Hex {

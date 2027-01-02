@@ -1,7 +1,7 @@
 // Vellum front end: router, shell and pages.
 import qrcode from "qrcode-generator";
 import { esc, $, $$, money, short, shortId, date, ago, toast, copy, avatar, icon, statusOf } from "./util";
-import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, canPayFees, ensureNetwork, netFor, type Config } from "./chain";
+import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, canPayFees, quoteSwap, payWithSwap, ensureNetwork, netFor, type Config } from "./chain";
 import { paper } from "./doc";
 
 const app = document.getElementById("app")!;
@@ -479,6 +479,7 @@ async function invoicePage({ code }: Record<string, string>) {
   let lastPaidTx: string | null = null;
 
   const net = netFor(cfg, inv.network);
+  let viaSwap = !!net.swap; // paying in ETH through Uniswap, where the network offers it
   // Where this invoice's documents live (records made before mainnet storage are on testnet).
   const store = inv.doc.storage?.network === "walrus-mainnet" && cfg.networks["arc-mainnet"] ? cfg.networks["arc-mainnet"].storage : { aggregator: cfg.aggregator, suiscan: cfg.suiscan };
   const draw = () => {
@@ -508,14 +509,18 @@ async function invoicePage({ code }: Record<string, string>) {
               <div class="to">to ${esc(inv.doc.issuer.name)} · <span class="mono">${short(inv.payee)}</span></div>
               ${inv.status === "partial" ? `<div class="note warn" style="margin-top:14px">${icon.clock(16)}<span>${money(inv.paid)} of ${money(inv.total)} USDC received so far.</span></div>` : ""}
               ${inv.doc.reusable && inv.sales ? `<div class="note info" style="margin-top:14px">${icon.check(16)}<span>${inv.sales} payment${inv.sales === 1 ? "" : "s"} received through this link.</span></div>` : ""}
+              ${net.swap ? `<div class="seg" style="margin-top:16px" id="paywith">
+                <label><input type="radio" name="paywith" value="swap" ${viaSwap ? "checked" : ""}><span><b>${esc(net.swap.symbol)}</b><small id="quote">Swapped by Uniswap</small></span></label>
+                <label><input type="radio" name="paywith" value="usdc" ${viaSwap ? "" : "checked"}><span><b>USDC</b><small>Sent as it is</small></span></label>
+              </div>` : ""}
               <div class="pay-steps" id="steps">
                 <div class="pay-step on" data-s="1"><span class="b">1</span>Connect a wallet</div>
                 <div class="pay-step" data-s="2"><span class="b">2</span>Confirm the payment on ${esc(net.name)}</div>
                 <div class="pay-step" data-s="3"><span class="b">3</span>Receipt sealed on Walrus</div>
               </div>
-              <button class="btn lg block" id="pay">${connected() ? `Pay ${money(payAmount)} USDC` : `${icon.wallet(18)}Connect wallet to pay`}</button>
+              <button class="btn lg block" id="pay">${connected() ? payLabel(payAmount) : `${icon.wallet(18)}Connect wallet to pay`}</button>
               <div id="pay-msg" style="margin-top:12px"></div>
-              <p class="faint" style="font-size:12px;margin:14px 0 0;text-align:center">${net.token ? "One signature and one transaction" : "One transaction"} on ${esc(net.name)}. Funds go directly to the payee.${net.testnet ? ` Need test USDC? <a href="https://faucet.circle.com" target="_blank" rel="noopener" class="linkish">faucet.circle.com</a>` : ""}</p>`
+              <p class="faint" style="font-size:12px;margin:14px 0 0;text-align:center"><span id="pay-how">${payHow()}</span> on ${esc(net.name)}. Funds go directly to the payee.${net.testnet ? ` <span id="need-usdc" ${viaSwap ? "hidden" : ""}>Need test USDC? <a href="https://faucet.circle.com" target="_blank" rel="noopener" class="linkish">faucet.circle.com</a></span>` : ""}</p>`
             : inv.status === "paid" ? `
               <div style="display:flex;gap:12px;align-items:center"><span style="width:44px;height:44px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;flex:none">${icon.check(22)}</span><div><b style="font-size:17px">Paid in full</b><div class="muted" style="font-size:13px">${money(inv.paid)} USDC settled on ${esc(net.name)}</div></div></div>
               ${lastPaidTx ? `<div class="note ok" style="margin-top:16px">${icon.check(16)}<span>Thank you. Your payment is confirmed and a receipt is being sealed on Walrus.</span></div>` : ""}`
@@ -556,6 +561,8 @@ async function invoicePage({ code }: Record<string, string>) {
       });
     });
     $("#pay")?.addEventListener("click", () => pay(payAmount));
+    document.querySelectorAll<HTMLInputElement>("#paywith input").forEach((r) => r.addEventListener("change", () => { viaSwap = r.value === "swap"; $("#pay-how")!.textContent = payHow(); $("#need-usdc")?.toggleAttribute("hidden", viaSwap); if (connected()) $("#pay")!.textContent = payLabel(payAmount); msg(""); }));
+    if ($("#quote")) showQuote(payAmount);
   };
 
   const step = (n: number, state: "run" | "done" | "on") => {
@@ -564,6 +571,13 @@ async function invoicePage({ code }: Record<string, string>) {
     if (state === "done") el.querySelector(".b")!.innerHTML = icon.check(13);
   };
   const msg = (html: string) => { const m = $("#pay-msg"); if (m) m.innerHTML = html; };
+
+  const payLabel = (amount: string) => `Pay ${money(amount)} USDC${viaSwap ? ` with ${net.swap!.symbol}` : ""}`;
+  const payHow = () => (viaSwap ? "One transaction, and any ETH not needed comes straight back," : net.token ? "One signature and one transaction" : "One transaction");
+  async function showQuote(amount: string) {
+    const text = await quoteSwap(net, amount).then((q) => `About ${Number(Number(q.cost).toPrecision(3))} ${net.swap!.symbol}, swapped by Uniswap`, () => "No Uniswap price right now");
+    const el = $("#quote"); if (el) el.textContent = text;
+  }
 
   async function pay(amount: string) {
     const btn = $<HTMLButtonElement>("#pay")!;
@@ -575,26 +589,26 @@ async function invoicePage({ code }: Record<string, string>) {
       }
       step(1, "done"); step(2, "on");
       const who = connected()!;
-      const bal = await usdcBalance(net, who).catch(() => null);
+      const bal = viaSwap ? null : await usdcBalance(net, who).catch(() => null);
       if (bal !== null && Number(bal) < Number(amount) + (net.token ? 0 : 0.01)) {
         msg(`<div class="note warn">${icon.alert(16)}<span>This wallet has ${money(bal)} USDC on ${esc(net.name)}. ${net.testnet ? `Get test USDC at <a href="https://faucet.circle.com" target="_blank" rel="noopener">faucet.circle.com</a> (choose ${esc(net.name)}), then try again.` : `Add USDC on ${esc(net.name)} to this wallet, then try again.`}</span></div>`);
-        btn.disabled = false; btn.textContent = `Pay ${money(amount)} USDC`;
+        btn.disabled = false; btn.textContent = payLabel(amount);
         return;
       }
       if (!(await canPayFees(net, who).catch(() => true))) {
         const coin = esc(net.native.symbol);
-        msg(`<div class="note warn">${icon.alert(16)}<span>This wallet needs a little ${coin} on ${esc(net.name)} for the network fee. ${net.testnet ? `Get free test ${coin} at <a href="https://core.app/tools/testnet-faucet/" target="_blank" rel="noopener">core.app</a>, then try again.` : "Add some, then try again."}</span></div>`);
-        btn.disabled = false; btn.textContent = `Pay ${money(amount)} USDC`;
+        msg(`<div class="note warn">${icon.alert(16)}<span>This wallet needs a little ${coin} on ${esc(net.name)} for the network fee. ${net.testnet ? `Get free test ${coin} at <a href="${net.faucet || "https://core.app/tools/testnet-faucet/"}" target="_blank" rel="noopener">${net.faucet ? "a faucet" : "core.app"}</a>, then try again.` : "Add some, then try again."}</span></div>`);
+        btn.disabled = false; btn.textContent = payLabel(amount);
         return;
       }
       msg("");
       btn.innerHTML = `<span class="spin"></span>Approve ${esc(net.name)} in your wallet…`;
       msg(`<div class="note info">${icon.wallet(16)}<span>If your wallet asks to add or switch to ${esc(net.name)}, approve it. Then confirm the payment.</span></div>`);
       await ensureNetwork(net);
-      msg(net.token ? `<div class="note info">${icon.wallet(16)}<span>Your wallet asks twice: first to sign for ${money(amount)} USDC, which is free, then to send the payment.</span></div>` : "");
+      msg(viaSwap ? `<div class="note info">${icon.wallet(16)}<span>Your wallet shows up to 1% more ${esc(net.swap!.symbol)} than the price, in case it moves. What isn't used comes back in the same transaction.</span></div>` : net.token ? `<div class="note info">${icon.wallet(16)}<span>Your wallet asks twice: first to sign for ${money(amount)} USDC, which is free, then to send the payment.</span></div>` : "");
       btn.innerHTML = `<span class="spin"></span>Confirm in your wallet…`;
       step(2, "run");
-      const hash = await payInvoice(net, { invoiceId: inv.invoiceId, payee: inv.payee, blobId: inv.revisions[0].blob.blobId, amount });
+      const hash = await (viaSwap ? payWithSwap : payInvoice)(net, { invoiceId: inv.invoiceId, payee: inv.payee, blobId: inv.revisions[0].blob.blobId, amount });
       btn.innerHTML = `<span class="spin"></span>Settling on ${esc(net.name)}…`;
       msg(`<div class="note info">${icon.clock(16)}<span>Submitted. <a href="${net.explorer}/tx/${hash}" target="_blank" rel="noopener">View on the explorer</a></span></div>`);
       await waitForReceipt(net, hash);
@@ -608,7 +622,7 @@ async function invoicePage({ code }: Record<string, string>) {
     } catch (e: any) {
       walletError(e);
       btn.disabled = false;
-      btn.textContent = connected() ? `Pay ${money(amount)} USDC` : "Connect wallet to pay";
+      btn.textContent = connected() ? payLabel(amount) : "Connect wallet to pay";
       ["1", "2", "3"].forEach((n) => { const el = $(`.pay-step[data-s="${n}"]`); el?.classList.remove("run"); });
     }
   }
