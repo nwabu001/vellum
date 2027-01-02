@@ -1,5 +1,6 @@
 // Vellum front end: router, shell and pages.
 import qrcode from "qrcode-generator";
+import { formatUnits, parseUnits } from "viem";
 import { esc, $, $$, money, short, shortId, date, ago, toast, copy, avatar, icon, statusOf } from "./util";
 import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, canPayFees, quoteSwap, payWithSwap, ensureNetwork, netFor, type Config } from "./chain";
 import { paper } from "./doc";
@@ -334,7 +335,7 @@ async function editor() {
             <label><input type="radio" name="kind" value="invoice" ${kind0 === "invoice" ? "checked" : ""}><span><b>Invoice</b><small>Billed to a named client, with a due date</small></span></label>
             <label><input type="radio" name="kind" value="link" ${kind0 === "link" ? "checked" : ""}><span><b>Payment link</b><small>Anyone with the link can pay</small></span></label>
           </div>
-          ${nets.length > 1 ? `<div class="seg" style="margin-top:14px">${nets.map((n) => `<label><input type="radio" name="network" value="${n.id}" ${st.network === n.id ? "checked" : ""}><span><b>${esc(n.name)}</b><small>${n.testnet ? "Free test USDC, for trying Vellum out" : "Real USDC, paid straight to your wallet"}</small></span></label>`).join("")}</div>` : ""}
+          ${nets.length > 1 ? `<div class="seg" style="margin-top:14px">${nets.map((n) => `<label><input type="radio" name="network" value="${n.id}" ${st.network === n.id ? "checked" : ""}><span><b>${esc(n.name)}</b><small>${n.agents ? `Test USDC. AI agents can pay too, for a ${n.agents.feeBps / 100}% fee taken from what you receive. People pay no fee` : n.testnet ? "Free test USDC, for trying Vellum out" : "Real USDC, paid straight to your wallet"}</small></span></label>`).join("")}</div>` : ""}
           <label class="check" id="reuse-wrap" style="margin-top:14px;${kind0 === "link" ? "" : "display:none"}"><input type="checkbox" name="reusable"><span><b style="font-weight:600">Reusable link</b><br><small class="muted">Stays open and accepts any number of payments, such as a product, ticket or donation</small></span></label>
         </div>
         <div class="form-sec"><h3>From</h3>
@@ -536,7 +537,7 @@ async function invoicePage({ code }: Record<string, string>) {
                 ${r.morse ? ` · <a href="${store.suiscan}/tx/${r.morse.digest}" target="_blank" rel="noopener" class="mono">Sui ${shortId(r.morse.digest)}</a>` : ""}
                 ${i === 0 && inv.morse.state === "error" ? `<small style="color:var(--red)">Anchoring failed: ${esc(inv.morse.error)}</small>` : ""}
               </div>`).join("")}
-              ${inv.payments.map((p: any) => `<div class="tl"><b>${money(p.amount)} USDC paid</b><small>${p.timestamp ? date(p.timestamp * 1000, true) : ""} · from <span class="mono">${short(p.payer)}</span></small><a href="${net.explorer}/tx/${p.txHash}" target="_blank" rel="noopener" class="mono">${esc(net.name)} ${shortId(p.txHash)}</a></div>`).join("")}
+              ${inv.payments.map((p: any) => `<div class="tl"><b>${money(p.amount)} USDC paid${p.agentFee ? " by an agent" : ""}</b>${p.agentFee ? `<small>Agent fee ${esc(p.agentFee)} USDC · the payee received ${esc(formatUnits(parseUnits(p.amount, 6) - parseUnits(p.agentFee, 6), 6))}</small>` : ""}<small>${p.timestamp ? date(p.timestamp * 1000, true) : ""} · from <span class="mono">${short(p.payer)}</span></small><a href="${net.explorer}/tx/${p.txHash}" target="_blank" rel="noopener" class="mono">${esc(net.name)} ${shortId(p.txHash)}</a></div>`).join("")}
             </div>
             <div style="margin-top:16px">
               <div class="kv"><span>Invoice ID</span><span class="mono" title="${inv.invoiceId}">${shortId(inv.invoiceId)}</span></div>

@@ -1,0 +1,13 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Vellum paying agent",
+  "description": "Reads a Vellum invoice, matches it to what its owner ordered, and pays it in USDC over x402 within limits set in plain code. Anything unusual is left for a person. Runs on GOAT Testnet3 with test funds.",
+  "image": "https://getvellum.pages.dev/og.png",
+  "services": [
+    { "name": "web", "endpoint": "https://getvellum.pages.dev" },
+    { "name": "source", "endpoint": "https://github.com/nwabu001/vellum/tree/grants/goat/agent" }
+  ],
+  "x402Support": true,
+  "active": true,
+  "registrations": []
+}

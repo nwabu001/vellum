@@ -1,12 +1,15 @@
 // Chain reads for every settlement network: payment detection and verification for Vellum invoices.
 import { decodeEventLog, keccak256, toHex, parseAbiItem, formatUnits, getAddress, type Hex } from "viem";
 
-export type NetworkId = "arc-testnet" | "arc-mainnet" | "avalanche-fuji" | "unichain-sepolia";
+export type NetworkId = "arc-testnet" | "arc-mainnet" | "avalanche-fuji" | "unichain-sepolia" | "goat-testnet3";
 /** USDC as an ERC-20 token. Absent on Arc, where USDC is the native currency (18 decimals). */
-export interface Token { address: string; decimals: number; name: string; version: string }
+/** `permit: false` marks a token without EIP-2612, where people approve first. */
+export interface Token { address: string; decimals: number; name: string; version: string; permit?: false }
+/** Networks where AI agents can pay over x402, and the fee (in hundredths of a percent) taken from those payments only. */
+export interface Agents { feeBps: number }
 /** Uniswap v4 pools that can turn the payer's ETH into the exact USDC owed. */
 export interface Swap { input: string; symbol: string; decimals: number; quoter: string; pools: { fee: number; tickSpacing: number }[] }
-export interface Net { id: NetworkId; name: string; chainId: number; rpc: string[]; explorer: string; testnet: boolean; native: { name: string; symbol: string; decimals: number }; token?: Token; swap?: Swap; faucet?: string; logRange: bigint }
+export interface Net { id: NetworkId; name: string; chainId: number; rpc: string[]; explorer: string; testnet: boolean; native: { name: string; symbol: string; decimals: number }; token?: Token; swap?: Swap; agents?: Agents; faucet?: string; logRange: bigint }
 
 const USDC_NATIVE = { name: "USDC", symbol: "USDC", decimals: 18 };
 
@@ -41,6 +44,15 @@ export const NETWORKS: Record<NetworkId, Net> = {
     rpc: ["https://sepolia.unichain.org", "https://unichain-sepolia-rpc.publicnode.com"],
     explorer: "https://sepolia.uniscan.xyz",
   },
+  "goat-testnet3": {
+    id: "goat-testnet3", name: "GOAT Testnet3", chainId: 48816, testnet: true,
+    native: { name: "Bitcoin", symbol: "BTC", decimals: 18 }, logRange: 1000n,
+    token: { address: "0x29D1Ee93e9ecf6E50F309f498e40a6b42D352Fa1", decimals: 6, name: "USD Coin", version: "1", permit: false },
+    agents: { feeBps: 50 },
+    faucet: "https://bridge.testnet3.goat.network/faucet",
+    rpc: ["https://rpc.testnet3.goat.network", "https://rpc.ankr.com/goat_testnet"],
+    explorer: "https://explorer.testnet3.goat.network",
+  },
 };
 export const netOf = (id?: string): Net => NETWORKS[(id as NetworkId)] || NETWORKS["arc-testnet"];
 
@@ -51,8 +63,11 @@ export const INVOICE_PAID = parseAbiItem(
 export const INVOICE_PAID_TOKEN = parseAbiItem(
   "event InvoicePaid(bytes32 indexed invoiceId, address indexed payer, address indexed payee, uint256 amount, string walrusBlobId, address token)",
 );
+/** Logged next to InvoicePaid when an agent payment carried a fee. */
+export const AGENT_FEE_PAID = parseAbiItem("event AgentFeePaid(bytes32 indexed invoiceId, address indexed payer, address indexed recipient, uint256 fee)");
+const AGENT_FEE_TOPIC = keccak256(toHex("AgentFeePaid(bytes32,address,address,uint256)"));
 export const paidEvent = (net: Net) => (net.token ? "InvoicePaid(bytes32,address,address,uint256,string,address)" : "InvoicePaid(bytes32,address,address,uint256,string)");
-export const payMethod = (net: Net) => (net.swap ? "VellumSettlementUniswap.pay(bytes32,address,uint256,string)" : net.token ? "VellumSettlementToken.pay(bytes32,address,uint256,string)" : "VellumSettlement.pay(bytes32,address,string)");
+export const payMethod = (net: Net) => (net.agents ? "VellumSettlementAgent.pay(bytes32,address,uint256,string)" : net.swap ? "VellumSettlementUniswap.pay(bytes32,address,uint256,string)" : net.token ? "VellumSettlementToken.pay(bytes32,address,uint256,string)" : "VellumSettlement.pay(bytes32,address,string)");
 export const paidTopic = (net: Net) => keccak256(toHex(paidEvent(net)));
 
 export function invoiceIdOf(code: string): Hex {
@@ -95,6 +110,7 @@ export interface Payment {
   amountWei: string; // always 18 decimals, whatever the chain uses, so totals compare across networks
   amountUnits?: string; // on token networks: the amount exactly as the event has it
   token?: string;
+  agentFee?: string; // agent payments: decimal USDC taken from what the payee received
   walrusBlobId: string;
   timestamp?: number;
 }
@@ -131,6 +147,11 @@ export async function paymentsInTx(net: Net, contract: string, txHash: string, i
     if (log.topics?.[0]?.toLowerCase() !== paidTopic(net)) continue;
     const p = toPayment(net, log);
     if (p && log.topics[1].toLowerCase() === invoiceId.toLowerCase() && p.payee.toLowerCase() === payee.toLowerCase()) out.push(p);
+  }
+  // One agent payment per transaction is what the contract call makes; anything else is left unlabelled.
+  if (net.agents && out.length === 1) {
+    const fees = (receipt.logs || []).filter((l: any) => l.address.toLowerCase() === contract.toLowerCase() && l.topics?.[0]?.toLowerCase() === AGENT_FEE_TOPIC && l.topics[1].toLowerCase() === invoiceId.toLowerCase());
+    if (fees.length === 1) out[0].agentFee = formatUnits(BigInt(fees[0].data), net.token!.decimals);
   }
   return out;
 }

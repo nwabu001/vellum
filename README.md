@@ -107,13 +107,14 @@ flowchart LR
 ## Repository
 
 ```
-contracts/            Foundry project: VellumSettlement.sol (Arc), VellumSettlementToken.sol (ERC-20 USDC), VellumSettlementUniswap.sol (Uniswap v4) + tests
+contracts/            Foundry project: VellumSettlement.sol (Arc), VellumSettlementToken.sol (ERC-20 USDC), VellumSettlementUniswap.sol (Uniswap v4), VellumSettlementAgent.sol (x402) + tests
 src/server/worker.ts  Worker entry + Ledger Durable Object (API, index, anchoring queue, verifier)
 src/server/morse.ts   Morse SDK + Walrus publisher integration
 src/server/arc.ts     Networks and their RPC: receipts, chunked log scans, event decoding
 src/web/              Front end (TypeScript, no framework): router, wallet, documents, pages
 public/               HTML shell, styles, logo, social image
 pages/                Cloudflare Pages site: serves the front end, forwards /api/* to the Worker
+agent/                The paying agent: its rules, its reader and a local model bridge
 scripts/              build, contract deploy, Morse setup, end-to-end test, payment counts
 ```
 
@@ -164,6 +165,39 @@ cd contracts && UNICHAIN_RPC=https://sepolia.unichain.org forge test   # against
 bun test src                                                           # the TypeScript part
 bun scripts/unichain-e2e.ts                                            # a whole invoice, with test funds
 ```
+
+### Paid by an AI agent (x402, GOAT testnet)
+
+An agent can pay a Vellum invoice over [x402](https://www.x402.org) version 2, and it needs no gas: it signs, and Vellum's server sends the transaction.
+
+```
+GET /api/x402/invoices/VLM-XXXX-XXXX                          402, with the payment request and the invoice
+GET /api/x402/invoices/VLM-XXXX-XXXX   PAYMENT-SIGNATURE: …   200, paid and recorded
+```
+
+* **The contract**, [`VellumSettlementAgent.sol`](contracts/src/VellumSettlementAgent.sol), uses EIP-3009. The signed nonce commits to the invoice, payee and document, so Vellum can't send the money anywhere else. It has no owner and keeps no balance.
+* **The fee** is 0.5%, taken from what the payee receives and fixed when the contract is deployed (the code allows 1% at most). People who pay from their own wallet pay no fee.
+* **The payment method is our own.** It is x402's `exact` scheme with `assetTransferMethod: "eip3009-invoice"`. A standard x402 client doesn't know it and will skip it, so use [`src/server/x402.ts`](src/server/x402.ts). It calls the contract directly and doesn't use GOAT's hosted payment service.
+
+[`agent/`](agent) is an agent that does this for a small business:
+
+1. It reads the invoice. An open model compares each line with what the owner ordered from that supplier.
+2. Plain code checks the supplier's wallet, the limits per invoice and per day, what is left on the order, and that the payment request matches the invoice.
+3. It pays only if both agree. Otherwise it writes down why and leaves the invoice for a person.
+
+The model can stop a payment. It can't approve a supplier, raise a limit or change an amount.
+
+```sh
+bun test src agent                                             # rules, signatures, bad input
+cd contracts && GOAT_RPC=https://rpc.testnet3.goat.network forge test   # against GOAT's test USDC
+wrangler dev -c agent/model/wrangler.toml                      # the model, on this computer (uses your Workers AI allowance)
+bun scripts/agent-eval.ts                                      # 20 invented invoices, nothing paid
+bun scripts/goat-e2e.ts                                        # the whole flow, with test funds
+```
+
+The server needs `SETTLEMENT_CONTRACT_GOAT_TESTNET3` and the secret `AGENT_RELAYER_KEY`, a wallet that holds only gas money. Without the key, agent payments stay off.
+
+Limits today: testnet only, no outside review yet, one small set of invented invoices for measuring the model, and a model that can still misread an invoice, which is why the limits are not its to change.
 
 ### Adding a network
 

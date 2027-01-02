@@ -3,8 +3,8 @@ import { encodeFunctionData, parseAbi, parseSignature, parseUnits, formatUnits, 
 import { quoteExactOutput, swapPayment, withMargin, type SwapNet } from "./uniswap";
 
 export interface Storage { sui: "testnet" | "mainnet"; aggregator: string; suiscan: string; publication: string; epochs: number }
-export interface Token { address: string; decimals: number; name: string; version: string }
-export interface Net { id: string; native: { name: string; symbol: string; decimals: number }; token?: Token; swap?: Omit<SwapNet, "token"> & { symbol: string; decimals: number }; faucet?: string; name: string; chainId: number; rpc: string; explorer: string; contract: string; testnet: boolean; storage: Storage }
+export interface Token { address: string; decimals: number; name: string; version: string; permit?: false }
+export interface Net { id: string; native: { name: string; symbol: string; decimals: number }; token?: Token; agents?: { feeBps: number }; swap?: Omit<SwapNet, "token"> & { symbol: string; decimals: number }; faucet?: string; name: string; chainId: number; rpc: string; explorer: string; contract: string; testnet: boolean; storage: Storage }
 export interface Config { networks: Record<string, Net>; defaultNetwork: string; aggregator: string; suiscan: string; publication: string; signer: string; epochs: number }
 /** The network an invoice settles on (records made before mainnet support are testnet). */
 export const netFor = (c: Config, id?: string): Net => c.networks[id || "arc-testnet"] || c.networks["arc-testnet"];
@@ -150,6 +150,11 @@ async function payWithToken(c: Net, t: Token, inv: Bill): Promise<Hex> {
   const pay = () => send(contract, encodeFunctionData({ abi: TOKEN_PAY_ABI, functionName: "pay", args: [inv.invoiceId, payee, amount, inv.blobId] }));
 
   if ((await read("allowance", [from, contract])) >= amount) return pay();
+  const approveAndPay = async () => {
+    await waitForReceipt(c, await send(t.address, encodeFunctionData({ abi: TOKEN_ABI, functionName: "approve", args: [contract, amount] })));
+    return pay();
+  };
+  if (t.permit === false) return approveAndPay();
   const deadline = BigInt(Math.floor(Date.now() / 1000) + 30 * 60);
   const typed = {
     domain: { name: t.name, version: t.version, chainId: c.chainId, verifyingContract: getAddress(t.address) },
@@ -170,8 +175,7 @@ async function payWithToken(c: Net, t: Token, inv: Bill): Promise<Hex> {
     const { r, s, yParity } = parseSignature(sig);
     return send(contract, encodeFunctionData({ abi: TOKEN_PAY_ABI, functionName: "payWithPermit", args: [inv.invoiceId, payee, amount, inv.blobId, deadline, 27 + yParity, r, s] }));
   }
-  await waitForReceipt(c, await send(t.address, encodeFunctionData({ abi: TOKEN_ABI, functionName: "approve", args: [contract, amount] })));
-  return pay();
+  return approveAndPay();
 }
 
 export async function payInvoice(c: Net, inv: Bill): Promise<Hex> {

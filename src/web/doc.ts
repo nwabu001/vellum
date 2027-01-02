@@ -3,7 +3,7 @@ import { esc, money, date, shortId } from "./util";
 
 export interface PaperOpts { compact?: boolean; status?: string; paid?: string; blobId?: string; entryId?: number | null; printable?: boolean; stampLabel?: string }
 
-const NAMES: Record<string, string> = { "arc-testnet": "Arc Testnet", "arc-mainnet": "Arc Mainnet", "avalanche-fuji": "Avalanche Fuji", "unichain-sepolia": "Unichain Sepolia" };
+const NAMES: Record<string, string> = { "arc-testnet": "Arc Testnet", "arc-mainnet": "Arc Mainnet", "avalanche-fuji": "Avalanche Fuji", "unichain-sepolia": "Unichain Sepolia", "goat-testnet3": "GOAT Testnet3" };
 /** Records made before mainnet support carry no network and are Arc Testnet. */
 const networkName = (id?: string) => NAMES[id || "arc-testnet"] || id || "";
 const usdc = (v: string) => `<span class="usdc"><i>$</i>${money(v)}</span>`;

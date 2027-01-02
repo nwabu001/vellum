@@ -1,0 +1,17 @@
+{
+  "network": "eip155:48816",
+  "contract": "0x0000000000000000000000000000000000000000",
+  "token": "0x29D1Ee93e9ecf6E50F309f498e40a6b42D352Fa1",
+  "maxFeeBps": 50,
+  "perInvoice": "5",
+  "perDay": "6",
+  "suppliers": [
+    {
+      "name": "Ada Design",
+      "wallet": "0x0000000000000000000000000000000000000000",
+      "orders": [
+        { "id": "PO-104", "description": "Logo and brand colours for our coffee shop, three concepts to choose from", "budget": "4" }
+      ]
+    }
+  ]
+}

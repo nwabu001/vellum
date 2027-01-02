@@ -1,9 +1,11 @@
 // Vellum API: Cloudflare Worker + a single Durable Object ("Ledger") that is the
 // strongly consistent index and the serialized writer for Sui/Morse anchoring.
 import { DurableObject } from "cloudflare:workers";
-import { verifyMessage, getAddress, isAddress, parseUnits, formatUnits, type Hex } from "viem";
+import { createPublicClient, createWalletClient, defineChain, http, verifyMessage, getAddress, isAddress, parseUnits, formatUnits, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { uploadBlob, anchorNewEntry, anchorRevision, readEntry, describe, publicationFor, STORAGE, type SuiNet, type StoredBlob } from "./morse";
 import { NETWORKS, netOf, invoiceIdOf, paymentsInTx, scanPayments, blockNumber, blockTimestamp, rpc, payMethod, paidEvent, type Net, type NetworkId, type Payment } from "./arc";
+import { AGENT_ABI, METHOD, TIMEOUT_SECONDS, PaymentError, b64, checkPayment, type PaymentRequired, type Requirements, type Settlement } from "./x402";
 
 export interface Env {
   LEDGER: DurableObjectNamespace<Ledger>;
@@ -19,6 +21,11 @@ export interface Env {
   SETTLEMENT_CONTRACT_MAINNET?: string;
   SETTLEMENT_CONTRACT_FUJI?: string;
   SETTLEMENT_CONTRACT_UNICHAIN_SEPOLIA?: string;
+  SETTLEMENT_CONTRACT_GOAT_TESTNET3?: string;
+  /** Pays the network fee when it submits agents' signed payments. Holds gas only. Agent payments stay off without it. */
+  AGENT_RELAYER_KEY?: string;
+  /** Optional: another RPC address for GOAT, such as a local fork. */
+  GOAT_RPC?: string;
 }
 
 // ---------------------------------------------------------------- types
@@ -50,7 +57,7 @@ interface InvoiceDoc {
   dueDate?: string;
   notes?: string;
   terms?: string;
-  settlement: { network: NetworkId; chainId: number; contract: string; payee: string; token?: string; method: string };
+  settlement: { network: NetworkId; chainId: number; contract: string; payee: string; token?: string; method: string; agentFeeBps?: number };
   storage: { network: string; via: "morse"; publication: string; collection: "invoices" };
   createdAt: string;
 }
@@ -154,6 +161,8 @@ export class Ledger extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS profiles (address TEXT PRIMARY KEY, data TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, address TEXT NOT NULL, expires INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, rev INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL, error TEXT)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS agent_payments (code TEXT PRIMARY KEY, tx TEXT NOT NULL, until INTEGER NOT NULL)`);
+    if (env.GOAT_RPC) NETWORKS["goat-testnet3"].rpc = [env.GOAT_RPC];
   }
 
   // ---------- networks
@@ -164,6 +173,7 @@ export class Ledger extends DurableObject<Env> {
       "arc-mainnet": this.env.SETTLEMENT_CONTRACT_MAINNET,
       "avalanche-fuji": this.env.SETTLEMENT_CONTRACT_FUJI,
       "unichain-sepolia": this.env.SETTLEMENT_CONTRACT_UNICHAIN_SEPOLIA,
+      "goat-testnet3": this.env.SETTLEMENT_CONTRACT_GOAT_TESTNET3,
     }[net.id];
   }
   contractFor(net: Net): string {
@@ -295,7 +305,96 @@ export class Ledger extends DurableObject<Env> {
     if ((mm = p.match(/^\/api\/verify\/(VLM-[0-9A-Z]{4}-[0-9A-Z]{4})$/)) && m === "GET") {
       return json(await this.verify(mm[1]));
     }
+    if ((mm = p.match(/^\/api\/x402\/invoices\/(VLM-[0-9A-Z]{4}-[0-9A-Z]{4})$/)) && (m === "GET" || m === "POST")) {
+      return this.x402(mm[1], `${url.origin}${p}`, req.headers.get("payment-signature"));
+    }
     throw new HttpError(404, "Not found");
+  }
+
+  // ---------- agent payments (x402)
+  /** What an agent must sign to pay the rest of this invoice. */
+  requirements(r: Rec, net: Net): Requirements {
+    const due = (BigInt(r.totalWei) - BigInt(r.paidWei)) / 10n ** BigInt(18 - net.token!.decimals);
+    return {
+      scheme: "exact", network: `eip155:${net.chainId}`, amount: due.toString(), asset: net.token!.address, payTo: r.doc.settlement.contract, maxTimeoutSeconds: TIMEOUT_SECONDS,
+      extra: { assetTransferMethod: METHOD, paymentFlow: "upfront", name: net.token!.name, version: net.token!.version, invoiceId: r.invoiceId, payee: r.payee, documentBlobId: r.revisions[0].blob.blobId, feeBps: net.agents!.feeBps },
+    };
+  }
+  /** Every payment recorded up to the newest block, or an error. Nothing is charged on a stale balance. */
+  async syncNow(r: Rec, net: Net): Promise<Rec> {
+    const { payments, scannedTo, caughtUp } = await scanPayments(net, r.doc.settlement.contract, r.invoiceId, r.payee, BigInt(r.scannedTo) + 1n, 40);
+    const fresh = this.get(r.code)!;
+    fresh.scannedTo = scannedTo.toString();
+    fresh.lastScan = Date.now();
+    this.put(fresh);
+    const done = payments.length ? await this.record(fresh, payments) : fresh;
+    if (!caughtUp) throw new HttpError(503, "Still catching up with the network. Try again in a few seconds");
+    return done;
+  }
+
+  // One wallet submits every agent payment, so they run one at a time: nonces stay in order
+  // and two agents can't both pay the same invoice.
+  private agentQueue: Promise<unknown> = Promise.resolve();
+  async x402(code: string, url: string, header: string | null): Promise<Response> {
+    const r = this.get(code);
+    if (!r) throw new HttpError(404, "No invoice with this code");
+    const net = this.netFor(r);
+    if (!net.agents || !this.env.AGENT_RELAYER_KEY) throw new HttpError(404, "Agents can't pay this invoice");
+    if (r.doc.reusable) throw new HttpError(404, "Agents can't pay reusable links yet");
+    if (!header) return this.x402Reply(await this.syncNow(r, net), net, url);
+    const run = this.agentQueue.then(() => this.x402Settle(code, net, url, header));
+    this.agentQueue = run.catch(() => {});
+    return run;
+  }
+
+  x402Reply(r: Rec, net: Net, url: string, s?: Settlement): Response {
+    const headers: Record<string, string> = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+    if (s) headers["payment-response"] = b64(s);
+    if (r.status === "void") return new Response(JSON.stringify({ error: "This invoice was voided" }), { status: 410, headers });
+    if (r.status === "paid") return new Response(JSON.stringify(publicView(r)), { status: 200, headers });
+    const need: PaymentRequired = {
+      x402Version: 2, error: s ? s.errorMessage || s.errorReason : "PAYMENT-SIGNATURE header is required",
+      resource: { url, description: `Invoice ${r.code}`, mimeType: "application/json", serviceName: "Vellum" },
+      accepts: [this.requirements(r, net)],
+    };
+    headers["payment-required"] = b64(need);
+    return new Response(JSON.stringify({ ...need, invoice: publicView(r) }), { status: 402, headers });
+  }
+
+  async x402Settle(code: string, net: Net, url: string, header: string): Promise<Response> {
+    const network = `eip155:${net.chainId}`;
+    const fail = (r: Rec, errorReason: string, errorMessage: string, transaction = "", payer?: string) =>
+      this.x402Reply(r, net, url, { success: false, errorReason, errorMessage, transaction, network, payer });
+    const chain = defineChain({ id: net.chainId, name: net.name, nativeCurrency: net.native, rpcUrls: { default: { http: net.rpc } } });
+    const transport = http(net.rpc[0], { timeout: 15_000 });
+    const pub = createPublicClient({ chain, transport, pollingInterval: 1000 });
+
+    // A payment sent earlier whose result never came back: settle that question before charging again.
+    const open = this.sql.exec(`SELECT tx, until FROM agent_payments WHERE code = ?`, code).toArray()[0];
+    if (open) {
+      const mined = await pub.getTransactionReceipt({ hash: open.tx as Hex }).catch(() => null);
+      if (!mined && Date.now() < (open.until as number)) return fail(this.get(code)!, "settlement_pending", "An earlier payment is still being confirmed", open.tx as string);
+      this.sql.exec(`DELETE FROM agent_payments WHERE code = ?`, code);
+    }
+    let r = await this.syncNow(this.get(code)!, net);
+    if (r.status === "paid" || r.status === "void") return this.x402Reply(r, net, url);
+
+    let pay: Awaited<ReturnType<typeof checkPayment>>;
+    try { pay = await checkPayment(header, this.requirements(r, net)); }
+    catch (e) { if (e instanceof PaymentError) return fail(r, e.reason, e.message); throw e; }
+
+    const account = privateKeyToAccount(this.env.AGENT_RELAYER_KEY as Hex);
+    const call = { account, address: r.doc.settlement.contract as Hex, abi: AGENT_ABI, functionName: "payWithAuthorization", args: pay.args } as const;
+    try { await pub.simulateContract(call); }
+    catch (e: any) { return fail(r, "invalid_transaction_state", `The payment would fail: ${String(e.shortMessage || e.message).split("\n")[0].slice(0, 160)}. Check the balance`, "", pay.payer); }
+    const hash = await createWalletClient({ account, chain, transport }).writeContract({ ...call, chain });
+    this.sql.exec(`INSERT OR REPLACE INTO agent_payments (code, tx, until) VALUES (?, ?, ?)`, code, hash, pay.validBefore * 1000 + 60_000);
+    const receipt = await pub.waitForTransactionReceipt({ hash, timeout: 60_000 }).catch(() => null);
+    if (!receipt) return fail(r, "settlement_pending", "The payment was sent and is still being confirmed", hash, pay.payer);
+    this.sql.exec(`DELETE FROM agent_payments WHERE code = ?`, code);
+    if (receipt.status !== "success") return fail(r, "invalid_transaction_state", "The payment failed on the network. Nothing was charged", hash, pay.payer);
+    r = await this.settle(code, hash);
+    return this.x402Reply(r, net, url, { success: true, transaction: hash, network, payer: pay.payer, amount: pay.args[3].amount.toString() });
   }
 
   config() {
@@ -303,7 +402,7 @@ export class Ledger extends DurableObject<Env> {
     for (const n of Object.values(NETWORKS)) {
       const contract = this.contractOn(n);
       const sui = this.suiFor(n);
-      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet, native: n.native, token: n.token, swap: n.swap, faucet: n.faucet,
+      if (contract) networks[n.id] = { id: n.id, name: n.name, chainId: n.chainId, rpc: n.rpc[0], explorer: n.explorer, contract, testnet: n.testnet, native: n.native, token: n.token, swap: n.swap, agents: this.env.AGENT_RELAYER_KEY ? n.agents : undefined, faucet: n.faucet,
         storage: { sui, aggregator: STORAGE[sui].aggregator, suiscan: STORAGE[sui].suiscan, publication: publicationFor(this.env, sui).publicationId, epochs: STORAGE[sui].epochs } };
     }
     return {
@@ -376,7 +475,7 @@ export class Ledger extends DurableObject<Env> {
       reusable: kind === "link" && !!b.reusable,
       issueDate: now.toISOString().slice(0, 10), dueDate,
       notes: str(b.notes, 1200, "Notes"), terms: str(b.terms, 600, "Terms"),
-      settlement: { network: net.id, chainId: net.chainId, contract, payee: getAddress(payee), ...(net.token ? { token: net.token.address } : {}), method: payMethod(net) },
+      settlement: { network: net.id, chainId: net.chainId, contract, payee: getAddress(payee), ...(net.token ? { token: net.token.address } : {}), ...(net.agents ? { agentFeeBps: net.agents.feeBps } : {}), method: payMethod(net) },
       storage: { network: STORAGE[sui].walrusNetwork, via: "morse", publication: publicationFor(this.env, sui).publicationId, collection: "invoices" },
       createdAt: now.toISOString(),
     };
@@ -437,6 +536,10 @@ export class Ledger extends DurableObject<Env> {
     const fresh = found.filter((p) => !known.has(`${p.txHash}:${p.amountWei}:${p.payer}`));
     if (!fresh.length) return r;
     for (const p of fresh) {
+      if (net.agents && p.agentFee === undefined) {
+        const same = await paymentsInTx(net, r.doc.settlement.contract, p.txHash, r.invoiceId, r.payee).catch(() => []);
+        if (same[0]?.agentFee) p.agentFee = same[0].agentFee;
+      }
       try { p.timestamp = await blockTimestamp(net, p.blockNumber); } catch { p.timestamp = Math.floor(Date.now() / 1000); }
     }
     r.payments.push(...fresh);

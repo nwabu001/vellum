@@ -8,3 +8,5 @@ contracts/cache
 contracts/broadcast
 pages/dist/
 metamask-issue.md
+agent/log*.json
+agent/policy.json
