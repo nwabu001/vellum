@@ -9,6 +9,7 @@ export default {
     try {
       const out = await env.AI.run(model, input);
       const content = out.choices?.[0]?.message?.content ?? (typeof out.response === "string" ? out.response : JSON.stringify(out.response));
+      console.log("neurons", out.usage?.neurons);
       return Response.json({ choices: [{ message: { role: "assistant", content } }], usage: out.usage });
     } catch (e: any) { return Response.json({ error: String(e.message || e) }, { status: 502 }); }
   },

@@ -97,6 +97,8 @@ flowchart LR
 | First Avalanche Fuji invoice (test USDC, paid in two parts, verified) | [VLM-0F5H-PX61](https://getvellum.pages.dev/verify/VLM-0F5H-PX61) |
 | VellumSettlementUniswap (Unichain Sepolia testnet, chain 1301, source verified on [Sourcify](https://repo.sourcify.dev/1301/0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d)) | [`0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d`](https://sepolia.uniscan.xyz/address/0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d) (same address as on Fuji: same deployer, same nonce) |
 | First Unichain Sepolia invoice (half paid in test ETH through Uniswap v4, half in test USDC, verified) | [VLM-YHVX-0WXA](https://getvellum.pages.dev/verify/VLM-YHVX-0WXA), [swap tx](https://sepolia.uniscan.xyz/tx/0x46c402b6af6d5b5ee16c583b94130f9f28cffd8d3fc8d724c5fd1a0ef35f148a) |
+| VellumSettlementAgent (GOAT Testnet3, chain 48816) | [`0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d`](https://explorer.testnet3.goat.network/address/0xd1CA98f5708B0ec649F80F1A5Ce2a340B6F2254d) (same address as on Fuji: same deployer, same nonce) |
+| First payment by an agent (test USDC) | [tx](https://explorer.testnet3.goat.network/tx/0xd8ca86563ed0953d943c6c904f3aba70ee59ce9c6a37f54cbe48c8963ef548cb) |
 | First mainnet invoice (paid, verified) | [VLM-ABMV-FW78](https://getvellum.pages.dev/i/VLM-ABMV-FW78), [tx](https://explorer.arc.io/tx/0xd182c4527a419579771af7ec49da13a3a399bbd1f2aac4ab8f1032a95f60ef65) |
 | Morse publication "Vellum Ledger" (Sui mainnet, for Arc Mainnet invoices) | [`0x27249cc0…6dc2d9`](https://suiscan.xyz/mainnet/object/0x27249cc091b09d3e704f47bbeb044319ac07bb95f770f7ce14ae0ee2836dc2d9), collection `invoices` |
 | Morse publication "Vellum Ledger" (Sui testnet) | [`0xf49bfa3d…bcb1cd`](https://suiscan.xyz/testnet/object/0xf49bfa3dd1ed701281ff222d108501b34e48ee0f49d8025b990105dcfcbcb1cd), collection `invoices` |
@@ -191,13 +193,15 @@ The model can stop a payment. It can't approve a supplier, raise a limit or chan
 bun test src agent                                             # rules, signatures, bad input
 cd contracts && GOAT_RPC=https://rpc.testnet3.goat.network forge test   # against GOAT's test USDC
 wrangler dev -c agent/model/wrangler.toml                      # the model, on this computer (uses your Workers AI allowance)
-bun scripts/agent-eval.ts                                      # 20 invented invoices, nothing paid
+ROUNDS=4 bun scripts/agent-eval.ts                             # 30 invented invoices, nothing paid
 bun scripts/goat-e2e.ts                                        # the whole flow, with test funds
 ```
 
 The server needs `SETTLEMENT_CONTRACT_GOAT_TESTNET3` and the secret `AGENT_RELAYER_KEY`, a wallet that holds only gas money. Without the key, agent payments stay off.
 
-Limits today: testnet only, no outside review yet, one small set of invented invoices for measuring the model, and a model that can still misread an invoice, which is why the limits are not its to change.
+In four rounds of 30 invented invoices (January 2, 2027, Llama 3.3 70B), the model was right 117 times out of 120. The three misses held back a good invoice; none cleared a bad one.
+
+Limits today: testnet only, no outside review yet, and a small set of invented invoices. The model's answers vary between runs and it can misread an invoice, which is why the limits are not its to change.
 
 ### Adding a network
 
