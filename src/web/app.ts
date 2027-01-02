@@ -254,7 +254,7 @@ async function dashboard() {
   const openCount = data.filter((i) => i.status === "open" || i.status === "partial").length;
   $(".kpis")!.innerHTML = `
     <div class="card kpi"><label>Outstanding</label><b>${money(outstanding)}</b><small>USDC across ${openCount} open</small></div>
-    <div class="card kpi"><label>Collected</label><b>${money(collected)}</b><small>USDC settled on Arc</small></div>
+    <div class="card kpi"><label>Collected</label><b>${money(collected)}</b><small>USDC settled</small></div>
     <div class="card kpi"><label>Paid invoices</label><b>${paidCount}</b><small>of ${data.filter((i) => i.kind === "invoice").length} issued</small></div>
     <div class="card kpi"><label>Documents on Walrus</label><b>${docs}</b><small>invoices, receipts, voids</small></div>`;
 

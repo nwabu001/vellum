@@ -315,7 +315,8 @@ export class Ledger extends DurableObject<Env> {
     const c = this.sql.exec(`SELECT COUNT(*) AS n FROM invoices`).one().n as number;
     const paid = this.sql.exec(`SELECT data FROM invoices WHERE status IN ('paid','partial','active')`).toArray();
     let wei = 0n, payments = 0, revisions = 0;
-    for (const row of paid) { const r = JSON.parse(row.data as string) as Rec; wei += BigInt(r.paidWei); payments += r.payments.length; }
+    // The home page shows these as "settled on Arc", so other networks stay out.
+    for (const row of paid) { const r = JSON.parse(row.data as string) as Rec; if (this.netFor(r).token) continue; wei += BigInt(r.paidWei); payments += r.payments.length; }
     for (const row of this.sql.exec(`SELECT data FROM invoices`).toArray()) revisions += (JSON.parse(row.data as string) as Rec).revisions.length;
     return { invoices: c, settled: fmt18(wei.toString()), payments, documents: revisions };
   }

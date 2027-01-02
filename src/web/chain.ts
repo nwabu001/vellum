@@ -96,7 +96,7 @@ export async function ensureNetwork(c: Net) {
     if (e?.code === 4902 || /unrecognized|not added|unknown chain/i.test(e?.message || "")) {
       await active.request({
         method: "wallet_addEthereumChain",
-        params: [{ chainId: hexId, chainName: c.name, nativeCurrency: c.native, rpcUrls: [c.rpc], blockExplorerUrls: [c.explorer] }],
+        params: [{ chainId: hexId, chainName: c.name, nativeCurrency: c.native || { name: "USDC", symbol: "USDC", decimals: 18 }, rpcUrls: [c.rpc], blockExplorerUrls: [c.explorer] }],
       });
     } else throw e;
   }
