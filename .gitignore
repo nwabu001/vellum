@@ -8,3 +8,4 @@ contracts/cache
 contracts/broadcast
 pages/dist/
 metamask-issue.md
+scripts/reader-eval/last-run.json

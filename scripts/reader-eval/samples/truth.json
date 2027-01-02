@@ -1,0 +1,957 @@
+[
+ {
+  "file": "001.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Pinegate School",
+   "email": "bursar@pinegate.example",
+   "address": "Hill Lane, Accra"
+  },
+  "number": "INV-3632",
+  "dueDate": "2031-12-14",
+  "items": [
+   {
+    "description": "Social media posts",
+    "quantity": "1",
+    "unitPrice": "96.50"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "5",
+  "total": "101.33"
+ },
+ {
+  "file": "002.jpg",
+  "photo": false,
+  "currency": "GBP",
+  "client": {
+   "name": "Casa Lumen",
+   "email": "facturas@casalumen.example",
+   "address": "Rua das Flores 21, Porto"
+  },
+  "number": "2031/81",
+  "dueDate": "2031-01-26",
+  "items": [
+   {
+    "description": "Photography, half day",
+    "quantity": "1",
+    "unitPrice": "42.99"
+   }
+  ],
+  "discountPct": "15",
+  "taxPct": "10",
+  "total": "40.19"
+ },
+ {
+  "file": "003.jpg",
+  "photo": true,
+  "currency": "USD",
+  "client": {
+   "name": "Ferro & Filhos",
+   "email": "",
+   "address": "Av. Central 300, Recife"
+  },
+  "number": "INV-6620",
+  "dueDate": "2031-05-12",
+  "items": [
+   {
+    "description": "Garden clearance",
+    "quantity": "1",
+    "unitPrice": "187.50"
+   },
+   {
+    "description": "Laptop screen repair",
+    "quantity": "2",
+    "unitPrice": "143.50"
+   }
+  ],
+  "discountPct": "5",
+  "taxPct": "10",
+  "total": "495.85"
+ },
+ {
+  "file": "004.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Casa Lumen",
+   "email": "facturas@casalumen.example",
+   "address": "Rua das Flores 21, Porto"
+  },
+  "number": "#7898",
+  "dueDate": "2031-01-27",
+  "items": [
+   {
+    "description": "Translation, English to French",
+    "quantity": "7",
+    "unitPrice": "127.00"
+   },
+   {
+    "description": "Website maintenance",
+    "quantity": "7",
+    "unitPrice": "42.99"
+   },
+   {
+    "description": "Copywriting for brochure",
+    "quantity": "5",
+    "unitPrice": "123.99"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "",
+  "total": "1809.88"
+ },
+ {
+  "file": "005.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Casa Lumen",
+   "email": "facturas@casalumen.example",
+   "address": "Rua das Flores 21, Porto"
+  },
+  "number": "INV-5315",
+  "dueDate": "2031-08-27",
+  "items": [
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "1",
+    "unitPrice": "372.00"
+   },
+   {
+    "description": "Photography, half day",
+    "quantity": "1",
+    "unitPrice": "324.99"
+   },
+   {
+    "description": "Delivery",
+    "quantity": "5",
+    "unitPrice": "252.50"
+   },
+   {
+    "description": "Copywriting for brochure",
+    "quantity": "4",
+    "unitPrice": "171.00"
+   }
+  ],
+  "discountPct": "5",
+  "taxPct": "",
+  "total": "2511.32"
+ },
+ {
+  "file": "006.jpg",
+  "photo": true,
+  "currency": "NGN",
+  "client": {
+   "name": "Pinegate School",
+   "email": "bursar@pinegate.example",
+   "address": "Hill Lane, Accra"
+  },
+  "number": "INV-7722",
+  "dueDate": "2031-07-21",
+  "items": [
+   {
+    "description": "Logo design",
+    "quantity": "12",
+    "unitPrice": "198000.00"
+   },
+   {
+    "description": "Wedding cake, three tiers",
+    "quantity": "1",
+    "unitPrice": "77500.50"
+   },
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "1",
+    "unitPrice": "27500.99"
+   },
+   {
+    "description": "Logo design",
+    "quantity": "9",
+    "unitPrice": "174000.00"
+   }
+  ],
+  "discountPct": "15",
+  "taxPct": "",
+  "total": "3439951.27"
+ },
+ {
+  "file": "007.jpg",
+  "photo": false,
+  "currency": "USDC",
+  "client": {
+   "name": "Pinegate School",
+   "email": "bursar@pinegate.example",
+   "address": "Hill Lane, Accra"
+  },
+  "number": "INV-9738",
+  "dueDate": "2031-10-04",
+  "items": [
+   {
+    "description": "Video editing (hours)",
+    "quantity": "9",
+    "unitPrice": "327.00"
+   },
+   {
+    "description": "Bookkeeping, monthly",
+    "quantity": "9",
+    "unitPrice": "15.00"
+   },
+   {
+    "description": "Photography, half day",
+    "quantity": "1",
+    "unitPrice": "172.00"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "20",
+  "total": "3900.00"
+ },
+ {
+  "file": "008.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Casa Lumen",
+   "email": "facturas@casalumen.example",
+   "address": "Rua das Flores 21, Porto"
+  },
+  "number": "2031/42",
+  "dueDate": "",
+  "items": [
+   {
+    "description": "Wedding cake, three tiers",
+    "quantity": "1",
+    "unitPrice": "139.00"
+   },
+   {
+    "description": "Bookkeeping, monthly",
+    "quantity": "1",
+    "unitPrice": "205.00"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "10",
+  "total": "378.40"
+ },
+ {
+  "file": "009.jpg",
+  "photo": true,
+  "currency": "USD",
+  "client": {
+   "name": "Maple Yard Ltd",
+   "email": "accounts@mapleyard.example",
+   "address": "14 Orchard Row, Leeds"
+  },
+  "number": "INV-4842",
+  "dueDate": "2031-04-25",
+  "items": [
+   {
+    "description": "Photography, half day",
+    "quantity": "1",
+    "unitPrice": "43.00"
+   },
+   {
+    "description": "Wedding cake, three tiers",
+    "quantity": "1",
+    "unitPrice": "142.00"
+   },
+   {
+    "description": "Video editing (hours)",
+    "quantity": "7",
+    "unitPrice": "360.00"
+   },
+   {
+    "description": "Social media posts",
+    "quantity": "1",
+    "unitPrice": "224.99"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "20",
+  "total": "3515.99"
+ },
+ {
+  "file": "010.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Pinegate School",
+   "email": "bursar@pinegate.example",
+   "address": "Hill Lane, Accra"
+  },
+  "number": "2031/21",
+  "dueDate": "2031-06-14",
+  "items": [
+   {
+    "description": "Laptop screen repair",
+    "quantity": "1",
+    "unitPrice": "127.99"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "1",
+    "unitPrice": "199.99"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "6",
+    "unitPrice": "50.50"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "20",
+  "total": "757.18"
+ },
+ {
+  "file": "011.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Ferro & Filhos",
+   "email": "",
+   "address": "Av. Central 300, Recife"
+  },
+  "number": "2031/69",
+  "dueDate": "2031-07-08",
+  "items": [
+   {
+    "description": "Translation, English to French",
+    "quantity": "1",
+    "unitPrice": "248.99"
+   },
+   {
+    "description": "Photography, half day",
+    "quantity": "10",
+    "unitPrice": "136.00"
+   },
+   {
+    "description": "Website maintenance",
+    "quantity": "6",
+    "unitPrice": "56.00"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "",
+  "total": "1944.99"
+ },
+ {
+  "file": "012.jpg",
+  "photo": true,
+  "currency": "GBP",
+  "client": {
+   "name": "Casa Lumen",
+   "email": "facturas@casalumen.example",
+   "address": "Rua das Flores 21, Porto"
+  },
+  "number": "INV-7133",
+  "dueDate": "2031-03-08",
+  "items": [
+   {
+    "description": "Translation, English to French",
+    "quantity": "1",
+    "unitPrice": "242.00"
+   },
+   {
+    "description": "Social media posts",
+    "quantity": "1",
+    "unitPrice": "271.99"
+   },
+   {
+    "description": "Wedding cake, three tiers",
+    "quantity": "1",
+    "unitPrice": "255.50"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "1",
+    "unitPrice": "367.00"
+   },
+   {
+    "description": "Garden clearance",
+    "quantity": "1",
+    "unitPrice": "168.50"
+   },
+   {
+    "description": "Laptop screen repair",
+    "quantity": "12",
+    "unitPrice": "8.50"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "7.5",
+  "total": "1512.51"
+ },
+ {
+  "file": "013.jpg",
+  "photo": false,
+  "currency": "GBP",
+  "client": {
+   "name": "Maple Yard Ltd",
+   "email": "accounts@mapleyard.example",
+   "address": "14 Orchard Row, Leeds"
+  },
+  "number": "#6467",
+  "dueDate": "2031-10-26",
+  "items": [
+   {
+    "description": "Delivery",
+    "quantity": "9",
+    "unitPrice": "265.00"
+   }
+  ],
+  "discountPct": "5",
+  "taxPct": "7.5",
+  "total": "2435.68"
+ },
+ {
+  "file": "014.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Juniper Clinic",
+   "email": "office@juniperclinic.example",
+   "address": ""
+  },
+  "number": "INV-8251",
+  "dueDate": "2031-03-19",
+  "items": [
+   {
+    "description": "Photography, half day",
+    "quantity": "4",
+    "unitPrice": "339.50"
+   },
+   {
+    "description": "Video editing (hours)",
+    "quantity": "1",
+    "unitPrice": "111.00"
+   }
+  ],
+  "discountPct": "15",
+  "taxPct": "5",
+  "total": "1311.08"
+ },
+ {
+  "file": "015.jpg",
+  "photo": true,
+  "currency": "USD",
+  "client": {
+   "name": "Ferro & Filhos",
+   "email": "",
+   "address": "Av. Central 300, Recife"
+  },
+  "number": "#1918",
+  "dueDate": "2031-10-19",
+  "items": [
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "1",
+    "unitPrice": "197.99"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "4",
+    "unitPrice": "114.50"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "4",
+    "unitPrice": "143.50"
+   },
+   {
+    "description": "Delivery",
+    "quantity": "4",
+    "unitPrice": "50.99"
+   },
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "1",
+    "unitPrice": "292.50"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "20",
+  "total": "2071.74"
+ },
+ {
+  "file": "016.jpg",
+  "photo": false,
+  "currency": "GBP",
+  "client": {
+   "name": "Pinegate School",
+   "email": "bursar@pinegate.example",
+   "address": "Hill Lane, Accra"
+  },
+  "number": "INV-2724",
+  "dueDate": "2031-01-17",
+  "items": [
+   {
+    "description": "Laptop screen repair",
+    "quantity": "1",
+    "unitPrice": "134.50"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "20",
+  "total": "161.40"
+ },
+ {
+  "file": "017.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Ferro & Filhos",
+   "email": "",
+   "address": "Av. Central 300, Recife"
+  },
+  "number": "INV-206",
+  "dueDate": "2031-11-24",
+  "items": [
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "1",
+    "unitPrice": "28.00"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "1",
+    "unitPrice": "89.00"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "20",
+  "total": "140.40"
+ },
+ {
+  "file": "018.jpg",
+  "photo": true,
+  "currency": "GBP",
+  "client": {
+   "name": "Pinegate School",
+   "email": "bursar@pinegate.example",
+   "address": "Hill Lane, Accra"
+  },
+  "number": "#2417",
+  "dueDate": "2031-02-27",
+  "items": [
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "1",
+    "unitPrice": "374.50"
+   },
+   {
+    "description": "Delivery",
+    "quantity": "1",
+    "unitPrice": "192.00"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "12",
+    "unitPrice": "326.00"
+   },
+   {
+    "description": "Laptop screen repair",
+    "quantity": "1",
+    "unitPrice": "82.00"
+   },
+   {
+    "description": "Wedding cake, three tiers",
+    "quantity": "1",
+    "unitPrice": "298.00"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "1",
+    "unitPrice": "215.00"
+   }
+  ],
+  "discountPct": "5",
+  "taxPct": "20",
+  "total": "5783.78"
+ },
+ {
+  "file": "019.jpg",
+  "photo": false,
+  "currency": "USDC",
+  "client": {
+   "name": "Ferro & Filhos",
+   "email": "",
+   "address": "Av. Central 300, Recife"
+  },
+  "number": "#1807",
+  "dueDate": "2031-02-18",
+  "items": [
+   {
+    "description": "Logo design",
+    "quantity": "1",
+    "unitPrice": "9.99"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "",
+  "total": "9.99"
+ },
+ {
+  "file": "020.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Juniper Clinic",
+   "email": "office@juniperclinic.example",
+   "address": ""
+  },
+  "number": "INV-7784",
+  "dueDate": "",
+  "items": [
+   {
+    "description": "Garden clearance",
+    "quantity": "10",
+    "unitPrice": "129.00"
+   },
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "2",
+    "unitPrice": "99.00"
+   },
+   {
+    "description": "Photography, half day",
+    "quantity": "6",
+    "unitPrice": "297.00"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "10",
+  "total": "3597.00"
+ },
+ {
+  "file": "021.jpg",
+  "photo": true,
+  "currency": "USDC",
+  "client": {
+   "name": "Ferro & Filhos",
+   "email": "",
+   "address": "Av. Central 300, Recife"
+  },
+  "number": "#6590",
+  "dueDate": "2031-10-27",
+  "items": [
+   {
+    "description": "Photography, half day",
+    "quantity": "8",
+    "unitPrice": "258.99"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "",
+  "total": "2071.92"
+ },
+ {
+  "file": "022.jpg",
+  "photo": false,
+  "currency": "GBP",
+  "client": {
+   "name": "Oduya Foods",
+   "email": "pay@oduyafoods.example",
+   "address": "7 Market Road, Enugu"
+  },
+  "number": "#3272",
+  "dueDate": "2031-04-02",
+  "items": [
+   {
+    "description": "Logo design",
+    "quantity": "1",
+    "unitPrice": "361.00"
+   },
+   {
+    "description": "Video editing (hours)",
+    "quantity": "10",
+    "unitPrice": "189.99"
+   },
+   {
+    "description": "Wedding cake, three tiers",
+    "quantity": "1",
+    "unitPrice": "184.99"
+   },
+   {
+    "description": "Laptop screen repair",
+    "quantity": "5",
+    "unitPrice": "208.50"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "2",
+    "unitPrice": "65.00"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "7.5",
+  "total": "3889.77"
+ },
+ {
+  "file": "023.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Casa Lumen",
+   "email": "facturas@casalumen.example",
+   "address": "Rua das Flores 21, Porto"
+  },
+  "number": "2031/52",
+  "dueDate": "2031-11-11",
+  "items": [
+   {
+    "description": "Wedding cake, three tiers",
+    "quantity": "1",
+    "unitPrice": "257.99"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "",
+  "total": "257.99"
+ },
+ {
+  "file": "024.jpg",
+  "photo": true,
+  "currency": "NGN",
+  "client": {
+   "name": "Oduya Foods",
+   "email": "pay@oduyafoods.example",
+   "address": "7 Market Road, Enugu"
+  },
+  "number": "#1553",
+  "dueDate": "2031-07-02",
+  "items": [
+   {
+    "description": "Translation, English to French",
+    "quantity": "4",
+    "unitPrice": "177500.00"
+   },
+   {
+    "description": "Printed flyers A5",
+    "quantity": "1",
+    "unitPrice": "86500.00"
+   },
+   {
+    "description": "Garden clearance",
+    "quantity": "4",
+    "unitPrice": "11500.50"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "5",
+  "total": "884627.10"
+ },
+ {
+  "file": "025.jpg",
+  "photo": false,
+  "currency": "EUR",
+  "client": {
+   "name": "Ferro & Filhos",
+   "email": "",
+   "address": "Av. Central 300, Recife"
+  },
+  "number": "2031/25",
+  "dueDate": "",
+  "items": [
+   {
+    "description": "Photography, half day",
+    "quantity": "7",
+    "unitPrice": "279.50"
+   },
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "12",
+    "unitPrice": "78.50"
+   },
+   {
+    "description": "Logo design",
+    "quantity": "2",
+    "unitPrice": "370.99"
+   },
+   {
+    "description": "Logo design",
+    "quantity": "4",
+    "unitPrice": "209.00"
+   },
+   {
+    "description": "Delivery",
+    "quantity": "5",
+    "unitPrice": "50.00"
+   },
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "6",
+    "unitPrice": "63.00"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "7.5",
+  "total": "5487.32"
+ },
+ {
+  "file": "026.jpg",
+  "photo": false,
+  "currency": "USD",
+  "client": {
+   "name": "Oduya Foods",
+   "email": "pay@oduyafoods.example",
+   "address": "7 Market Road, Enugu"
+  },
+  "number": "2031/26",
+  "dueDate": "2031-06-04",
+  "items": [
+   {
+    "description": "Bookkeeping, monthly",
+    "quantity": "1",
+    "unitPrice": "340.00"
+   }
+  ],
+  "discountPct": "5",
+  "taxPct": "10",
+  "total": "355.30"
+ },
+ {
+  "file": "027.jpg",
+  "photo": true,
+  "currency": "USD",
+  "client": {
+   "name": "Juniper Clinic",
+   "email": "office@juniperclinic.example",
+   "address": ""
+  },
+  "number": "2031/96",
+  "dueDate": "2031-03-12",
+  "items": [
+   {
+    "description": "Bookkeeping, monthly",
+    "quantity": "2",
+    "unitPrice": "301.99"
+   },
+   {
+    "description": "Garden clearance",
+    "quantity": "11",
+    "unitPrice": "310.50"
+   },
+   {
+    "description": "Wedding cake, three tiers",
+    "quantity": "1",
+    "unitPrice": "339.00"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "1",
+    "unitPrice": "301.00"
+   },
+   {
+    "description": "Bookkeeping, monthly",
+    "quantity": "1",
+    "unitPrice": "236.50"
+   }
+  ],
+  "discountPct": "10",
+  "taxPct": "",
+  "total": "4406.38"
+ },
+ {
+  "file": "028.jpg",
+  "photo": false,
+  "currency": "EUR",
+  "client": {
+   "name": "Ferro & Filhos",
+   "email": "",
+   "address": "Av. Central 300, Recife"
+  },
+  "number": "INV-7696",
+  "dueDate": "2031-10-10",
+  "items": [
+   {
+    "description": "Laptop screen repair",
+    "quantity": "4",
+    "unitPrice": "331.00"
+   },
+   {
+    "description": "Catering for 20 guests",
+    "quantity": "1",
+    "unitPrice": "320.00"
+   },
+   {
+    "description": "Garden clearance",
+    "quantity": "2",
+    "unitPrice": "156.00"
+   },
+   {
+    "description": "Delivery",
+    "quantity": "1",
+    "unitPrice": "101.50"
+   }
+  ],
+  "discountPct": "10",
+  "taxPct": "",
+  "total": "1851.75"
+ },
+ {
+  "file": "029.jpg",
+  "photo": false,
+  "currency": "USDC",
+  "client": {
+   "name": "Maple Yard Ltd",
+   "email": "accounts@mapleyard.example",
+   "address": "14 Orchard Row, Leeds"
+  },
+  "number": "2031/71",
+  "dueDate": "2031-01-13",
+  "items": [
+   {
+    "description": "Photography, half day",
+    "quantity": "2",
+    "unitPrice": "43.50"
+   },
+   {
+    "description": "Printed flyers A5",
+    "quantity": "1",
+    "unitPrice": "399.00"
+   },
+   {
+    "description": "Translation, English to French",
+    "quantity": "10",
+    "unitPrice": "223.99"
+   },
+   {
+    "description": "Garden clearance",
+    "quantity": "1",
+    "unitPrice": "296.00"
+   },
+   {
+    "description": "Website maintenance",
+    "quantity": "5",
+    "unitPrice": "140.00"
+   }
+  ],
+  "discountPct": "10",
+  "taxPct": "5",
+  "total": "3517.20"
+ },
+ {
+  "file": "030.jpg",
+  "photo": true,
+  "currency": "USD",
+  "client": {
+   "name": "Casa Lumen",
+   "email": "facturas@casalumen.example",
+   "address": "Rua das Flores 21, Porto"
+  },
+  "number": "INV-565",
+  "dueDate": "2031-11-08",
+  "items": [
+   {
+    "description": "Delivery",
+    "quantity": "4",
+    "unitPrice": "383.00"
+   }
+  ],
+  "discountPct": "",
+  "taxPct": "",
+  "total": "1532.00"
+ }
+]

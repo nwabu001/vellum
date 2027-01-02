@@ -4,8 +4,9 @@ import { DurableObject } from "cloudflare:workers";
 import { verifyMessage, getAddress, isAddress, parseUnits, formatUnits, type Hex } from "viem";
 import { uploadBlob, anchorNewEntry, anchorRevision, readEntry, describe, publicationFor, STORAGE, type SuiNet, type StoredBlob } from "./morse";
 import { NETWORKS, netOf, invoiceIdOf, paymentsInTx, scanPayments, blockNumber, blockTimestamp, rpc, payMethod, paidEvent, type Net, type NetworkId, type Payment } from "./arc";
+import { readBill, checkInput, ReaderError, type ReaderEnv } from "./reader";
 
-export interface Env {
+export interface Env extends ReaderEnv {
   LEDGER: DurableObjectNamespace<Ledger>;
   ASSETS: Fetcher;
   SUI_PRIVATE_KEY: string;
@@ -19,6 +20,9 @@ export interface Env {
   SETTLEMENT_CONTRACT_MAINNET?: string;
   SETTLEMENT_CONTRACT_FUJI?: string;
 }
+
+/** Documents read per day, to keep the GPU bill bounded. */
+const READS_PER_WALLET = 20, READS_PER_DAY = 300;
 
 // ---------------------------------------------------------------- types
 type Kind = "invoice" | "link";
@@ -151,6 +155,7 @@ export class Ledger extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS invoices (code TEXT PRIMARY KEY, issuer TEXT NOT NULL, created INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL)`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS invoices_issuer ON invoices(issuer, created DESC)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS profiles (address TEXT PRIMARY KEY, data TEXT NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS reads (day TEXT NOT NULL, address TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, address))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, address TEXT NOT NULL, expires INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, rev INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL, error TEXT)`);
   }
@@ -202,7 +207,7 @@ export class Ledger extends DurableObject<Env> {
     try {
       return await this.route(req);
     } catch (e: any) {
-      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      if (e instanceof HttpError || e instanceof ReaderError) return json({ error: e.message }, e.status);
       console.error(e);
       return json({ error: describe(e) }, 500);
     }
@@ -264,6 +269,15 @@ export class Ledger extends DurableObject<Env> {
       return json({ address: addr, profile: prof });
     }
 
+    if (p === "/api/read" && m === "POST") {
+      const addr = await this.auth(req);
+      if (!this.env.READER_URL) throw new HttpError(404, "Reading documents is not switched on");
+      const input = checkInput(await req.json().catch(() => null));
+      this.countRead(addr);
+      // Nothing from the document is stored: the draft goes straight back to the person who sent it.
+      return json(await readBill(this.env, input));
+    }
+
     if (p === "/api/invoices" && m === "GET") {
       const addr = await this.auth(req);
       const rows = this.sql.exec(`SELECT data FROM invoices WHERE issuer = ? ORDER BY created DESC LIMIT 500`, addr).toArray();
@@ -296,6 +310,15 @@ export class Ledger extends DurableObject<Env> {
     throw new HttpError(404, "Not found");
   }
 
+  countRead(addr: string) {
+    const day = new Date().toISOString().slice(0, 10);
+    const row = this.sql.exec(`SELECT COALESCE(SUM(n), 0) AS total, COALESCE(SUM(CASE WHEN address = ? THEN n END), 0) AS mine FROM reads WHERE day = ?`, addr, day).one();
+    if ((row.mine as number) >= READS_PER_WALLET) throw new HttpError(429, `You can read ${READS_PER_WALLET} documents a day. Try again tomorrow, or fill in the form yourself.`);
+    if ((row.total as number) >= READS_PER_DAY) throw new HttpError(429, "The reader has reached today's limit. You can still fill in the form yourself.");
+    this.sql.exec(`DELETE FROM reads WHERE day < ?`, day);
+    this.sql.exec(`INSERT INTO reads (day, address, n) VALUES (?, ?, 1) ON CONFLICT (day, address) DO UPDATE SET n = n + 1`, day, addr);
+  }
+
   config() {
     const networks: Record<string, unknown> = {};
     for (const n of Object.values(NETWORKS)) {
@@ -308,6 +331,7 @@ export class Ledger extends DurableObject<Env> {
       networks, defaultNetwork: this.env.SETTLEMENT_CONTRACT_MAINNET ? "arc-mainnet" : "arc-testnet",
       aggregator: STORAGE.testnet.aggregator, suiscan: STORAGE.testnet.suiscan, publication: this.env.MORSE_PUBLICATION_ID,
       signer: this.env.SUI_ADDRESS, epochs: STORAGE.testnet.epochs,
+      ...(this.env.READER_URL ? { reader: true } : {}),
     };
   }
 

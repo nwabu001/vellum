@@ -18,6 +18,7 @@
     "@mysten/seal": "1.5.2",
     "@mysten/sui": "2.38.0",
     "@mysten/walrus": "1.2.37",
+    "pdfjs-dist": "^6.5.438",
     "qrcode-generator": "^2.0.4",
     "viem": "^2.58.10"
   }

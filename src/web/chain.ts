@@ -4,7 +4,7 @@ import { encodeFunctionData, parseAbi, parseSignature, parseUnits, formatUnits, 
 export interface Storage { sui: "testnet" | "mainnet"; aggregator: string; suiscan: string; publication: string; epochs: number }
 export interface Token { address: string; decimals: number; name: string; version: string }
 export interface Net { id: string; native: { name: string; symbol: string; decimals: number }; token?: Token; name: string; chainId: number; rpc: string; explorer: string; contract: string; testnet: boolean; storage: Storage }
-export interface Config { networks: Record<string, Net>; defaultNetwork: string; aggregator: string; suiscan: string; publication: string; signer: string; epochs: number }
+export interface Config { networks: Record<string, Net>; defaultNetwork: string; aggregator: string; suiscan: string; publication: string; signer: string; epochs: number; reader?: boolean }
 /** The network an invoice settles on (records made before mainnet support are testnet). */
 export const netFor = (c: Config, id?: string): Net => c.networks[id || "arc-testnet"] || c.networks["arc-testnet"];
 let _config: Config | null = null;

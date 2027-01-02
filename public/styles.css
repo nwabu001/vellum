@@ -346,7 +346,7 @@ table.list .r { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- responsive */
 @media (max-width: 1020px) {
-  .hero .wrap, .editor, .pay-layout { grid-template-columns: 1fr; }
+  .hero .wrap, .editor, .pay-layout { grid-template-columns: minmax(0, 1fr); }
   .hero-art { height: 520px; }
   .hero-art .paper { right: 50%; transform: translateX(50%) rotate(2deg); animation: none; }
   .hero-art .paper.back { display: none; }
@@ -401,3 +401,21 @@ table.list .r { text-align: right; font-variant-numeric: tabular-nums; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .reveal, .check-row { opacity: 1 !important; transform: none !important; }
 }
+
+/* Reader: start an invoice from a bill */
+.drop { display: flex; align-items: center; gap: 14px; padding: 18px; border: 1px dashed var(--line-2); border-radius: 12px; cursor: pointer; color: var(--gold-2); transition: border-color .15s, background .15s; }
+.drop:hover, .drop.over, .drop:focus-within { border-color: var(--ink); background: var(--paper); }
+.drop.busy { opacity: .55; pointer-events: none; }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.drop b { display: block; color: var(--ink); font-weight: 600; font-size: 14px; }
+.drop small { color: var(--muted); font-size: 13px; }
+.paste { margin-top: 12px; font-size: 13.5px; }
+.paste summary { cursor: pointer; color: var(--muted); }
+.paste textarea { display: block; width: 100%; min-height: 110px; margin: 10px 0; padding: 11px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: #fff; resize: vertical; }
+#reader .hint { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+.read-msg { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: var(--muted); font-size: 13.5px; }
+.spin.dark { width: 15px; height: 15px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+.read-done { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--green-soft); color: var(--green); font-size: 13.5px; }
+.read-done.warn { background: var(--amber-soft); color: #6d4609; }
+.read-done b { font-weight: 600; }
+.read-done ul { margin: 6px 0 0; padding-left: 18px; }

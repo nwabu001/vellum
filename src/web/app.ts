@@ -3,6 +3,7 @@ import qrcode from "qrcode-generator";
 import { esc, $, $$, money, short, shortId, date, ago, toast, copy, avatar, icon, statusOf } from "./util";
 import { api, config, session, clearSession, signIn, connect, connected, wallets, payInvoice, waitForReceipt, usdcBalance, canPayFees, ensureNetwork, netFor, type Config } from "./chain";
 import { paper } from "./doc";
+import { pagesOf } from "./reader";
 
 const app = document.getElementById("app")!;
 let cfg: Config;
@@ -329,6 +330,12 @@ async function editor() {
     <div class="page-head"><div><a class="crumb" href="/app" data-link>${icon.back(14)}Dashboard</a><h1 id="ed-title">New ${kind0 === "link" ? "payment link" : "invoice"}</h1></div></div>
     <div class="editor">
       <form class="card" id="f" novalidate autocomplete="off">
+        ${cfg.reader ? `<div class="form-sec" id="reader"><h3>Start from a bill <small style="text-transform:none;letter-spacing:0;font-weight:500" class="faint">optional</small></h3>
+          <label class="drop" id="drop"><input type="file" id="bill" accept="application/pdf,image/jpeg,image/png,image/webp">${icon.doc(20)}<span><b>Add a PDF or photo</b><small>Vellum fills in the form for you to check</small></span></label>
+          <details class="paste"><summary>Or paste the text</summary><textarea id="bill-text" maxlength="20000" aria-label="Bill text" placeholder="Paste an email or message with the details"></textarea><button type="button" class="btn ghost sm" id="bill-read">Read text</button></details>
+          <p class="hint">The document is sent to an AI model on a rented GPU to be read. Vellum doesn't keep it. Avoid documents with bank or ID details.</p>
+          <div id="read-out" role="status" aria-live="polite"></div>
+        </div>` : ""}
         <div class="form-sec"><h3>Type</h3>
           <div class="seg">
             <label><input type="radio" name="kind" value="invoice" ${kind0 === "invoice" ? "checked" : ""}><span><b>Invoice</b><small>Billed to a named client, with a due date</small></span></label>
@@ -422,6 +429,35 @@ async function editor() {
   });
   $("#add-line")!.onclick = () => { st.items.push({ description: "", quantity: "1", unitPrice: "" }); drawItems(); preview(); ($$("#items .item-row").pop()!.querySelector("input") as HTMLInputElement).focus(); };
   drawItems(); preview();
+
+  if (cfg.reader) {
+    const out = $("#read-out")!, drop = $("#drop")!, file = $<HTMLInputElement>("#bill")!;
+    let busy = false;
+    const read = async (prepare: () => Promise<{ images?: string[]; text?: string; skipped?: number }>) => {
+      if (busy) return;
+      busy = true; drop.classList.add("busy");
+      out.innerHTML = `<p class="read-msg"><span class="spin dark"></span>Reading the document. This can take up to a minute.</p>`;
+      try {
+        const { skipped, ...body } = await prepare();
+        const r = await api("/api/read", { method: "POST", body });
+        const d = r.draft;
+        Object.assign(st, { client: d.client, number: d.number, title: d.title, items: d.items, discountPct: d.discountPct, taxPct: d.taxPct, notes: d.notes });
+        if (d.dueDate) st.dueDate = d.dueDate;
+        for (const k of ["number", "title", "discountPct", "taxPct", "notes", "dueDate"]) (f.elements.namedItem(k) as HTMLInputElement).value = st[k];
+        for (const k of ["name", "email", "address"]) (f.elements.namedItem(`client.${k}`) as HTMLInputElement).value = st.client[k];
+        drawItems(); preview();
+        const warn = [...(skipped ? [`Only the first 4 pages were read. ${skipped} more ${skipped === 1 ? "was" : "were"} skipped.`] : []), ...r.warnings];
+        out.innerHTML = `<div class="read-done ${warn.length ? "warn" : ""}"><b>${warn.length ? "Filled in, with a few things to check" : "Filled in. Check it before you send it."}</b>${warn.length ? `<ul>${warn.map((w: string) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>`;
+      } catch (err: any) {
+        out.innerHTML = `<div class="read-done warn"><b>${esc(err.message)}</b></div>`;
+      } finally { busy = false; drop.classList.remove("busy"); file.value = ""; }
+    };
+    file.onchange = () => { const x = file.files?.[0]; if (x) read(() => pagesOf(x)); };
+    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); const x = e.dataTransfer?.files[0]; if (x) read(() => pagesOf(x)); };
+    $("#bill-read")!.onclick = () => { const text = $<HTMLTextAreaElement>("#bill-text")!.value.trim(); if (text) read(async () => ({ text })); else toast("Paste some text first", true); };
+  }
 
   f.addEventListener("submit", async (e) => {
     e.preventDefault();

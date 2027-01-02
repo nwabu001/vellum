@@ -1,0 +1,20 @@
+{
+  "version": "0.1",
+  "type": "container",
+  "meta": { "trigger": "dashboard", "system_requirements": { "vram_total_mb": 12288 } },
+  "ops": [
+    {
+      "type": "container/run",
+      "id": "vellum-reader",
+      "args": {
+        "image": "docker.io/ollama/ollama:0.35.1",
+        "gpu": true,
+        "env": { "OLLAMA_CONTEXT_LENGTH": "16384", "OLLAMA_KEEP_ALIVE": "-1" },
+        "expose": [
+          { "port": 11434, "health_checks": [{ "type": "http", "path": "/api/tags", "method": "GET", "expected_status": 200, "continuous": false }] }
+        ],
+        "resources": [{ "type": "Ollama", "model": "qwen3.5:9b" }]
+      }
+    }
+  ]
+}

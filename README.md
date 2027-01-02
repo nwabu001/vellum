@@ -145,6 +145,16 @@ bun scripts/payment-stats.ts                  # count every Arc payment on both 
 * Sessions are HMAC-signed and come from a one-time nonce message signed by the wallet.
 * Invoices are immutable once sealed. Changes are new revisions.
 
+### Vellum Reader (prototype, off by default)
+
+Add a PDF, a photo or pasted text on the new invoice page, and an open-weight vision model fills in the form for you to check. It works with any OpenAI-compatible server. [`nosana/reader.json`](nosana/reader.json) is a job definition that serves one on a [Nosana](https://nosana.com) GPU.
+
+* Set `READER_URL` (ending in `/v1`) to switch it on. `READER_MODEL` and `READER_KEY` are optional; keep the key in a Worker secret.
+* The model only suggests text. Code in `src/server/reader.ts` checks every field, compares the lines with the printed total, and lists anything to check.
+* It never fills in a payout wallet, drops notes that mention payment details, and leaves prices blank unless the document is in dollars or USDC.
+* Vellum doesn't store the document. The GPU host does receive it, and the job's endpoint has no password, so use it with sample documents only for now.
+* `bun test src` runs the tests. `scripts/reader-eval` has 30 invented bills and a script that measures accuracy: `READER_URL=… bun scripts/reader-eval/run.ts`.
+
 ### Adding a network
 
 Add it to `NETWORKS` in `src/server/arc.ts` and its display name in `src/web/doc.ts`, deploy the matching contract, and map its address in `contractOn` in `src/server/worker.ts`. A network with no contract address stays switched off. `scripts/token-flow.ts` runs the whole payment path against a local copy of Avalanche Fuji.
