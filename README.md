@@ -109,7 +109,7 @@ src/server/arc.ts     Arc RPC: receipts, chunked log scans, event decoding
 src/web/              Front end (TypeScript, no framework): router, wallet, documents, pages
 public/               HTML shell, styles, logo, social image
 pages/                Cloudflare Pages site: serves the front end, forwards /api/* to the Worker
-scripts/              build, contract deploy, Morse setup, end-to-end test
+scripts/              build, contract deploy, Morse setup, end-to-end test, payment counts
 ```
 
 ## Run it yourself
@@ -129,6 +129,7 @@ bash scripts/build.sh && wrangler deploy
 rm -rf pages/dist && cp -r dist pages/dist && (cd pages && wrangler pages deploy --branch main)
 bun scripts/e2e.ts create                     # sign in + create an invoice against the API
 bun scripts/e2e.ts pay VLM-XXXX-XXXX          # pay it on Arc and settle
+bun scripts/payment-stats.ts                  # count every payment on both networks, with a completeness proof
 ```
 
 ## Security notes
